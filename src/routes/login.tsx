@@ -154,10 +154,18 @@ function LoginComponent() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password">
-                  <Lock className="h-4 w-4" />
-                  Password
-                </Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">
+                    <Lock className="h-4 w-4" />
+                    Password
+                  </Label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-medium text-white/60 hover:text-white hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
                 <div className="relative">
                   <Input
                     id="password"
