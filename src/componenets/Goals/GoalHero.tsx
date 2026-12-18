@@ -1,91 +1,77 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { ArrowRight, CalendarDays, Trophy } from "lucide-react";
+import { ArrowRight, CalendarDays, Target, Trophy } from "lucide-react";
 import { GoalRing } from "./GoalRing";
-import { progressForGoal } from "@/lib/goalProgress";
+import { computeGoalProgress } from "@/lib/goalProgress";
+import { getJourneyState } from "@/lib/journey";
 import type { Goal } from "@/zustand/goalStore";
-import type { Todo } from "@/zustand/todoStore";
-import type { Habit } from "@/zustand/habbitStore";
-import type { Reminder } from "@/zustand/reminderStore";
+import { useGoalTreeStore } from "@/zustand/goalTreeStore";
 
 interface GoalHeroProps {
   goals: Goal[];
-  todos: Todo[];
-  habits: Habit[];
-  reminders: Reminder[];
 }
 
-// Pick the goal to spotlight: prefer active goals with the nearest target
-// date; fall back to any active goal, then to whatever exists.
+// The goal to spotlight: an active goal of the user's own (not General),
+// nearest target date first.
 function pickSpotlight(goals: Goal[]): Goal | null {
-  if (goals.length === 0) return null;
-  const active = goals.filter((g) => g.status === "active");
-  const pool = active.length ? active : goals;
+  const pool = goals.filter((g) => g.status === "active" && !g.isGeneral);
+  if (pool.length === 0) return null;
   return [...pool].sort((a, b) => {
     const at = a.targetDate ? a.targetDate.getTime() : Infinity;
     const bt = b.targetDate ? b.targetDate.getTime() : Infinity;
-    return at - bt;
+    return at - bt || a.position - b.position;
   })[0];
 }
 
-export function GoalHero({ goals, todos, habits, reminders }: GoalHeroProps) {
+export function GoalHero({ goals }: GoalHeroProps) {
   const goal = useMemo(() => pickSpotlight(goals), [goals]);
-  const progress = useMemo(
-    () => (goal ? progressForGoal(goal, todos, habits, reminders) : null),
-    [goal, todos, habits, reminders],
-  );
+  const tree = useGoalTreeStore((s) => (goal ? s.trees[goal.id] : undefined));
+  const fetchTree = useGoalTreeStore((s) => s.fetchTree);
 
-  // Empty state — nudge toward creating a goal.
-  if (!goal || !progress) {
+  useEffect(() => {
+    if (goal && !tree) fetchTree(goal.id);
+  }, [goal, tree, fetchTree]);
+
+  const summary = useMemo(() => {
+    if (!tree) return null;
+    const journey = getJourneyState(tree);
+    return {
+      progress: computeGoalProgress(tree),
+      next: journey.steps.find((s) => s.id === journey.current) ?? null,
+    };
+  }, [tree]);
+
+  if (!goal) {
     return (
       <Link
-        to="/goals"
+        to="/goals/new"
         className="relative flex items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-5 py-4 transition-colors hover:border-white/20 hover:bg-white/[0.07]"
       >
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/5">
-          <Trophy className="h-5 w-5 text-white/40" />
+          <Target className="h-5 w-5 text-white/40" />
         </div>
         <div>
-          <p className="text-sm font-semibold text-white">No goals yet</p>
-          <p className="text-xs text-white/50">
-            Set a goal to track habits, tasks & reminders together
-          </p>
+          <p className="text-sm font-semibold text-white">Start with a goal</p>
+          <p className="text-xs text-white/50">Choose a goal, then break it into tasks</p>
         </div>
-        <span className="absolute right-5 top-1/2 flex -translate-y-1/2 items-center gap-1 text-xs font-medium text-sky-300">
-          Create goal <ArrowRight className="h-3.5 w-3.5" />
+        <span className="absolute right-5 top-1/2 hidden -translate-y-1/2 items-center gap-1 text-xs font-medium text-sky-300 sm:flex">
+          Choose your goal <ArrowRight className="h-3.5 w-3.5" />
         </span>
       </Link>
     );
   }
 
-  const segments = [
-    {
-      label: "tasks",
-      value: progress.todos.total
-        ? `${progress.todos.done}/${progress.todos.total}`
-        : null,
-      color: "bg-emerald-400",
-    },
-    {
-      label: "habits",
-      value: progress.habits.count
-        ? `${Math.round(progress.habits.ratio * 100)}%`
-        : null,
-      color: "bg-fuchsia-400",
-    },
-    {
-      label: "reminders",
-      value: progress.reminders.total
-        ? `${progress.reminders.done}/${progress.reminders.total}`
-        : null,
-      color: "bg-amber-400",
-    },
-  ].filter((s) => s.value !== null);
+  const progress = summary?.progress;
+  const percent = progress
+    ? progress.percent
+    : goal.taskCount
+      ? Math.round((goal.doneCount / goal.taskCount) * 100)
+      : 0;
 
   return (
     <div className="relative flex items-center justify-center gap-5 rounded-xl border border-white/10 bg-white/5 px-5 py-4">
-      <GoalRing percent={progress.percent} size={76} />
+      <GoalRing percent={percent} size={76} />
 
       <div className="min-w-0 text-center">
         <div className="mb-1 flex items-center justify-center gap-2">
@@ -94,7 +80,13 @@ export function GoalHero({ goals, todos, habits, reminders }: GoalHeroProps) {
             Goal in focus
           </span>
         </div>
-        <h3 className="truncate text-lg font-bold text-white">{goal.title}</h3>
+        <Link
+          to="/goals/$goalId"
+          params={{ goalId: String(goal.id) }}
+          className="block truncate text-lg font-bold text-white hover:text-sky-200"
+        >
+          {goal.title}
+        </Link>
 
         <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-white/55">
           {goal.targetDate && (
@@ -103,14 +95,29 @@ export function GoalHero({ goals, todos, habits, reminders }: GoalHeroProps) {
               due {format(goal.targetDate, "MMM d")}
             </span>
           )}
-          {segments.map((s) => (
-            <span key={s.label} className="flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${s.color}`} />
-              {s.value} {s.label}
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            {progress
+              ? `${progress.tasks.done}/${progress.tasks.total}`
+              : `${goal.doneCount}/${goal.taskCount}`}{" "}
+            tasks
+          </span>
+          {progress && progress.todos.total > 0 && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-sky-400" />
+              {progress.todos.done}/{progress.todos.total} checklist
             </span>
-          ))}
-          {progress.isEmpty && (
-            <span className="text-white/30">No items linked yet</span>
+          )}
+          {progress && progress.habits.count > 0 && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-fuchsia-400" />
+              {Math.round(progress.habits.ratio * 100)}% habits this week
+            </span>
+          )}
+          {summary?.next && (
+            <span className="flex items-center gap-1 text-sky-300">
+              <ArrowRight className="h-3 w-3" /> Next: {summary.next.label}
+            </span>
           )}
         </div>
       </div>

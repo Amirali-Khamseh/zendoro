@@ -91,7 +91,7 @@ function ResetPasswordComponent() {
       if (result.ok) {
         const response: resetResponseType = await result.json();
         setAuthToken(response.token);
-        router.navigate({ to: "/dashboard" });
+        router.navigate({ to: "/goals" });
       } else {
         const errorData = await result.json().catch(() => ({}));
         setErrors({

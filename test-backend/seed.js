@@ -408,6 +408,13 @@ async function seed() {
     await seedDemoUser();
     console.log("Seeded database with test user: test@zendoro.dev / password123");
   }
+
+  // A user with nothing yet, for trying the first-run "Start with a goal" screen.
+  await pool.query(
+    "INSERT INTO users (name, email, password) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING",
+    ["New Demo", "new@zendoro.dev", bcrypt.hashSync("password123", 10)]
+  );
+  console.log("Empty test user: new@zendoro.dev / password123");
   await pool.end();
 }
 
