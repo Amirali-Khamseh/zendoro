@@ -95,7 +95,7 @@ function LoginComponent() {
         setAuthToken(response.token);
         formRef.current?.reset();
         setErrors({});
-        router.navigate({ to: "/dashboard" });
+        router.navigate({ to: "/goals" });
       } else {
         const errorData = await result.json().catch(() => ({}));
         if (errorData.needsVerification) {

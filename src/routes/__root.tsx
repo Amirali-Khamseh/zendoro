@@ -5,6 +5,9 @@ import { useSidebarStore } from "@/zustand/sidebarStore";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Button } from "@/components/ui/button";
 import { Menu } from "lucide-react";
+import { useEffect } from "react";
+import { isAuthenticated } from "@/lib/authVerification";
+import { ensureTimezoneSynced } from "@/lib/timezoneSync";
 import "../index.css";
 
 // The marketing landing page owns the root path and renders its own
@@ -16,6 +19,12 @@ const RootLayout = () => {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useDocumentTitle("Zendoro");
+
+  // Report the browser's time zone once per sign-in (a no-op after that),
+  // so reminder emails and deadlines use the user's local time.
+  useEffect(() => {
+    if (isAuthenticated()) ensureTimezoneSynced();
+  }, [pathname]);
 
   if (BARE_ROUTES.has(pathname)) {
     return <Outlet />;

@@ -200,12 +200,7 @@ function RouteComponent() {
 
       {/* Goal in focus */}
       <section className="mb-6 md:mb-8">
-        <GoalHero
-          goals={goals}
-          todos={todos}
-          habits={habits}
-          reminders={reminders}
-        />
+        <GoalHero goals={goals} />
       </section>
 
       {/* Charts */}
