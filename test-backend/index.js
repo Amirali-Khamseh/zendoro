@@ -1,8 +1,20 @@
 const express = require("express");
-const { Pool } = require("pg");
+const { Pool, types, defaults } = require("pg");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const cors = require("cors");
+
+// Local stand-in for the real backend: same routes and response shapes for the
+// goal-first model (see seed.js for the tables). Simplifications: no
+// transactions, lighter validation, no time zone conversion of reminders,
+// and canned answers instead of the AI.
+
+// TIMESTAMP columns hold UTC: send Dates as UTC (pg defaults to the machine's
+// zone) and read them back as UTC. DATE as "YYYY-MM-DD", counts as numbers.
+defaults.parseInputDatesAsUTC = true;
+types.setTypeParser(1082, (v) => v);
+types.setTypeParser(1114, (v) => new Date(v.replace(" ", "T") + "Z"));
+types.setTypeParser(20, (v) => Number(v));
 
 const app = express();
 app.use(cors());
@@ -28,74 +40,348 @@ function auth(req, res, next) {
   }
 }
 
-function todoRow(r) {
-  return {
-    id: r.id,
-    title: r.title,
-    description: r.description,
-    status: r.status,
-    dueDate: r.due_date,
-    userId: r.user_id,
-  };
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
 }
 
-function reminderRow(r) {
-  return {
-    id: r.id,
-    title: r.title,
-    description: r.description,
-    date: r.date ? r.date.toISOString().split("T")[0] : null,
-    time: r.time,
-    priority: r.priority,
-    completed: r.completed,
-    todoId: r.todo_id ?? null,
-    userId: r.user_id,
-  };
+// Wraps a route: HttpError → its status, anything else → 500.
+const route = (fn) => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+const camel = (row) =>
+  row &&
+  Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c) => c.toUpperCase()), v])
+  );
+const rows = async (sql, params = []) => (await pool.query(sql, params)).rows.map(camel);
+const one = async (sql, params = []) => (await rows(sql, params))[0];
+
+const id = (raw, what = "id") => {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, `Invalid ${what}`);
+  return n;
+};
+const STATUSES = ["TODO", "In Progress", "Done", "Kill"];
+const PRIORITIES = ["low", "medium", "high"];
+const requireTitle = (v, field = "title") => {
+  if (typeof v !== "string" || !v.trim()) throw new HttpError(400, `${field} is required`);
+  return v.trim();
+};
+const checkEnum = (v, options, field) => {
+  if (v !== undefined && !options.includes(v)) throw new HttpError(400, `${field} must be one of: ${options.join(", ")}`);
+  return v;
+};
+
+async function requireOwned(table, userId, rowId, what) {
+  const row = await one(`SELECT * FROM ${table} WHERE id = $1 AND user_id = $2`, [rowId, userId]);
+  if (!row) throw new HttpError(404, `${what} not found`);
+  return row;
+}
+const requireGoal = (userId, goalId) => requireOwned("goals", userId, goalId, "Goal");
+const requireTask = (userId, taskId) => requireOwned("tasks", userId, taskId, "Task");
+const requireHabit = (userId, habitId) => requireOwned("habits", userId, habitId, "Habit");
+const requireReminder = (userId, reminderId) => requireOwned("reminders", userId, reminderId, "Reminder");
+async function requireTaskTodo(userId, todoId) {
+  const todo = await one(
+    "SELECT d.* FROM task_todos d JOIN tasks t ON t.id = d.task_id WHERE d.id = $1 AND t.user_id = $2",
+    [todoId, userId]
+  );
+  if (!todo) throw new HttpError(404, "Todo not found");
+  return todo;
 }
 
-// Two-way completion sync between a todo and its linked reminders.
+const DAY = 24 * 60 * 60 * 1000;
+const isoDate = (d) => d.toISOString().slice(0, 10);
+function weekDates(now = new Date()) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const monday = d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY;
+  return Array.from({ length: 7 }, (_, i) => isoDate(new Date(monday + i * DAY)));
+}
 
-// Called after a todo's status changes: bring its reminders in line.
-async function syncRemindersToTodo(todoId, status, userId) {
-  if (todoId == null) return;
-  if (status === "Done" || status === "Kill") {
+async function generalGoal(userId) {
+  const found = await one("SELECT * FROM goals WHERE user_id = $1 AND is_general", [userId]);
+  if (found) return found;
+  await pool.query(
+    `INSERT INTO goals (user_id, title, description, is_general, position)
+     VALUES ($1, 'General', 'Tasks that are not filed under a goal yet.', true,
+       (SELECT COALESCE(MAX(position) + 1, 0) FROM goals WHERE user_id = $1))
+     ON CONFLICT DO NOTHING`,
+    [userId]
+  );
+  return one("SELECT * FROM goals WHERE user_id = $1 AND is_general", [userId]);
+}
+
+const nextTaskPosition = async (goalId) =>
+  (await one("SELECT COALESCE(MAX(position) + 1, 0) AS p FROM tasks WHERE goal_id = $1", [goalId])).p;
+
+// Same rules as the real task service: one deadline reminder per task, kept
+// in step with the due date; `lead` undefined keeps an existing lead time.
+async function syncDeadlineReminder(task, lead) {
+  const existing = await one("SELECT * FROM reminders WHERE task_id = $1 AND kind = 'deadline'", [task.id]);
+  if (!task.dueAt || lead === null) {
+    if (existing) await pool.query("DELETE FROM reminders WHERE id = $1", [existing.id]);
+    return;
+  }
+  if (lead === undefined && !existing) return;
+  const iso = new Date(task.dueAt).toISOString();
+  const date = iso.slice(0, 10);
+  const time = iso.slice(11, 16);
+  const minutes = lead === undefined ? existing.remindBeforeMinutes : lead;
+  const completed = task.status === "Done" || task.status === "Kill";
+  if (existing) {
+    const rearm = existing.date !== date || existing.time !== time || existing.remindBeforeMinutes !== minutes;
     await pool.query(
-      "UPDATE reminders SET completed = true WHERE todo_id = $1 AND user_id = $2",
-      [todoId, userId]
+      `UPDATE reminders SET title = $1, description = $2, date = $3, time = $4, priority = $5, completed = $6,
+         remind_before_minutes = $7, reminder_email_sent_at = CASE WHEN $8 THEN NULL ELSE reminder_email_sent_at END
+       WHERE id = $9`,
+      [task.title, task.description, date, time, task.priority, completed, minutes, rearm, existing.id]
     );
-  } else if (status === "TODO" || status === "In Progress") {
+  } else {
     await pool.query(
-      "UPDATE reminders SET completed = false WHERE todo_id = $1 AND user_id = $2",
-      [todoId, userId]
+      `INSERT INTO reminders (user_id, task_id, kind, title, description, date, time, priority, completed, remind_before_minutes)
+       VALUES ($1, $2, 'deadline', $3, $4, $5, $6, $7, $8, $9)`,
+      [task.userId, task.id, task.title, task.description, date, time, task.priority, completed, minutes]
     );
   }
 }
 
-// Called after a linked reminder's completion changes: nudge the parent todo.
-async function syncTodoToReminders(todoId, userId) {
-  if (todoId == null) return;
-  const { rows: siblings } = await pool.query(
-    "SELECT completed FROM reminders WHERE todo_id = $1 AND user_id = $2",
-    [todoId, userId]
+async function syncRemindersToStatus(task) {
+  const finished = task.status === "Done" || task.status === "Kill";
+  await pool.query("UPDATE reminders SET completed = $1 WHERE task_id = $2", [finished, task.id]);
+}
+
+async function setTaskStatus(taskId, status) {
+  const task = await one("UPDATE tasks SET status = $1, completed_at = $2 WHERE id = $3 RETURNING *", [
+    status,
+    status === "Done" ? new Date() : null,
+    taskId,
+  ]);
+  await syncRemindersToStatus(task);
+  return task;
+}
+
+// All checklist todos done → Done; a Done task with an open todo → In Progress.
+async function applyChecklistStatus(taskId) {
+  const task = await one("SELECT * FROM tasks WHERE id = $1", [taskId]);
+  if (task.status === "Kill") return task;
+  const todos = await rows("SELECT done FROM task_todos WHERE task_id = $1", [taskId]);
+  if (todos.length === 0) return task;
+  const allDone = todos.every((t) => t.done);
+  if (allDone && task.status !== "Done") return setTaskStatus(taskId, "Done");
+  if (!allDone && task.status === "Done") return setTaskStatus(taskId, "In Progress");
+  return task;
+}
+
+// Old reminder page: every reminder of a task done → Done, one reopened → In Progress.
+async function applyReminderStatus(taskId) {
+  const task = await one("SELECT * FROM tasks WHERE id = $1", [taskId]);
+  if (task.status === "Kill") return task;
+  const siblings = await rows("SELECT completed FROM reminders WHERE task_id = $1", [taskId]);
+  if (siblings.length === 0) return task;
+  const allDone = siblings.every((r) => r.completed);
+  if (allDone && task.status !== "Done") {
+    return one("UPDATE tasks SET status = 'Done', completed_at = NOW() WHERE id = $1 RETURNING *", [taskId]);
+  }
+  if (!allDone && task.status === "Done") {
+    return one("UPDATE tasks SET status = 'In Progress', completed_at = NULL WHERE id = $1 RETURNING *", [taskId]);
+  }
+  return task;
+}
+
+async function upsertHabit(task, daysOfWeek = [0, 1, 2, 3, 4, 5, 6]) {
+  const existing = await one("SELECT * FROM habits WHERE task_id = $1", [task.id]);
+  if (existing) {
+    return one("UPDATE habits SET days_of_week = $1 WHERE id = $2 RETURNING *", [daysOfWeek, existing.id]);
+  }
+  return one(
+    "INSERT INTO habits (user_id, task_id, name, days_of_week) VALUES ($1, $2, $3, $4) RETURNING *",
+    [task.userId, task.id, task.title, daysOfWeek]
   );
-  if (siblings.length === 0) return;
-  const allDone = siblings.every((s) => s.completed);
-  const { rows: todoRows } = await pool.query(
-    "SELECT status FROM todos WHERE id = $1 AND user_id = $2",
-    [todoId, userId]
+}
+
+function parseTaskInput(body, { requireTitleField }) {
+  const input = {};
+  if (requireTitleField || body.title !== undefined) input.title = requireTitle(body.title);
+  if (body.description !== undefined) input.description = body.description;
+  input.status = checkEnum(body.status, STATUSES, "status");
+  input.priority = checkEnum(body.priority, PRIORITIES, "priority");
+  if (body.dueAt !== undefined) {
+    if (body.dueAt !== null && body.dueAt !== "" && Number.isNaN(new Date(body.dueAt).getTime())) {
+      throw new HttpError(400, "dueAt must be an ISO date string");
+    }
+    input.dueAt = body.dueAt ? new Date(body.dueAt) : null;
+  }
+  if (body.estimatedPomodoros !== undefined) input.estimatedPomodoros = body.estimatedPomodoros;
+  input.remindBeforeMinutes = body.remindBeforeMinutes;
+  return input;
+}
+
+async function createTask(userId, goalId, body) {
+  const input = parseTaskInput(body, { requireTitleField: true });
+  const status = input.status ?? "TODO";
+  const task = await one(
+    `INSERT INTO tasks (user_id, goal_id, title, description, status, priority, due_at, estimated_pomodoros, position, completed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+    [
+      userId,
+      goalId,
+      input.title,
+      input.description ?? null,
+      status,
+      input.priority ?? "medium",
+      input.dueAt ?? null,
+      input.estimatedPomodoros ?? null,
+      await nextTaskPosition(goalId),
+      status === "Done" ? new Date() : null,
+    ]
   );
-  const status = todoRows[0]?.status;
-  if (status == null) return;
-  if (allDone && status !== "Done" && status !== "Kill") {
-    await pool.query(
-      "UPDATE todos SET status = 'Done' WHERE id = $1 AND user_id = $2",
-      [todoId, userId]
-    );
-  } else if (!allDone && status === "Done") {
-    await pool.query(
-      "UPDATE todos SET status = 'In Progress' WHERE id = $1 AND user_id = $2",
-      [todoId, userId]
-    );
+  for (const [position, title] of (body.todos ?? []).entries()) {
+    await pool.query("INSERT INTO task_todos (task_id, title, position) VALUES ($1, $2, $3)", [
+      task.id,
+      requireTitle(title, `todos[${position}]`),
+      position,
+    ]);
+  }
+  if (body.habit) await upsertHabit(task, body.habit.daysOfWeek);
+  if (input.remindBeforeMinutes != null) await syncDeadlineReminder(task, input.remindBeforeMinutes);
+  return task;
+}
+
+async function updateTask(userId, taskId, body) {
+  const current = await requireTask(userId, taskId);
+  const { remindBeforeMinutes, ...input } = parseTaskInput(body, { requireTitleField: false });
+  const sets = [];
+  const params = [];
+  const set = (column, value) => {
+    params.push(value);
+    sets.push(`${column} = $${params.length}`);
+  };
+  if (input.title !== undefined) set("title", input.title);
+  if (input.description !== undefined) set("description", input.description);
+  if (input.priority !== undefined) set("priority", input.priority);
+  if (input.dueAt !== undefined) set("due_at", input.dueAt);
+  if (input.estimatedPomodoros !== undefined) set("estimated_pomodoros", input.estimatedPomodoros);
+  if (input.status !== undefined && input.status !== current.status) {
+    set("status", input.status);
+    set("completed_at", input.status === "Done" ? new Date() : null);
+  }
+  if (body.goalId !== undefined && Number(body.goalId) !== current.goalId) {
+    const goal = await requireGoal(userId, id(body.goalId, "goalId"));
+    set("goal_id", goal.id);
+    set("position", await nextTaskPosition(goal.id));
+  }
+  let task = current;
+  if (sets.length) {
+    params.push(taskId);
+    task = await one(`UPDATE tasks SET ${sets.join(", ")} WHERE id = $${params.length} RETURNING *`, params);
+  }
+  if (input.title !== undefined) await pool.query("UPDATE habits SET name = $1 WHERE task_id = $2", [task.title, taskId]);
+  if (input.status !== undefined && input.status !== current.status) await syncRemindersToStatus(task);
+  const deadlineChanged =
+    remindBeforeMinutes !== undefined ||
+    ["dueAt", "title", "description", "priority"].some((k) => input[k] !== undefined);
+  if (deadlineChanged) await syncDeadlineReminder(task, remindBeforeMinutes);
+  return task;
+}
+
+async function listGoals(userId) {
+  const goals = await rows("SELECT * FROM goals WHERE user_id = $1 ORDER BY position, id", [userId]);
+  const tasks = await rows("SELECT id, goal_id, status FROM tasks WHERE user_id = $1", [userId]);
+  const habits = await rows(
+    "SELECT h.id, t.goal_id FROM habits h JOIN tasks t ON t.id = h.task_id WHERE h.user_id = $1",
+    [userId]
+  );
+  const reminders = await rows(
+    "SELECT r.id, t.goal_id FROM reminders r JOIN tasks t ON t.id = r.task_id WHERE r.user_id = $1",
+    [userId]
+  );
+  return goals.map((g) => {
+    const own = tasks.filter((t) => t.goalId === g.id);
+    return {
+      ...g,
+      taskCount: own.filter((t) => t.status !== "Kill").length,
+      doneCount: own.filter((t) => t.status === "Done").length,
+      todoIds: own.map((t) => t.id),
+      habitIds: habits.filter((h) => h.goalId === g.id).map((h) => h.id),
+      reminderIds: reminders.filter((r) => r.goalId === g.id).map((r) => r.id),
+    };
+  });
+}
+
+async function goalTree(userId, goalId, since) {
+  const goal = await requireGoal(userId, goalId);
+  const tasks = await rows("SELECT * FROM tasks WHERE goal_id = $1 ORDER BY position, id", [goalId]);
+  const ids = tasks.map((t) => t.id);
+  const todos = await rows("SELECT * FROM task_todos WHERE task_id = ANY($1) ORDER BY position, id", [ids]);
+  const reminders = await rows("SELECT * FROM reminders WHERE task_id = ANY($1) ORDER BY id", [ids]);
+  const habits = await rows("SELECT * FROM habits WHERE task_id = ANY($1)", [ids]);
+  const checkins = await rows(
+    "SELECT habit_id, date FROM habit_checkins WHERE habit_id = ANY($1) AND date >= $2 ORDER BY date",
+    [habits.map((h) => h.id), since]
+  );
+  const focus = await rows(
+    `SELECT task_id, COUNT(*) AS sessions, COALESCE(SUM(actual_minutes), 0)::int AS minutes
+     FROM focus_sessions WHERE task_id = ANY($1) AND completed GROUP BY task_id`,
+    [ids]
+  );
+  return {
+    ...goal,
+    tasks: tasks.map((t) => {
+      const own = reminders.filter((r) => r.taskId === t.id);
+      const habit = habits.find((h) => h.taskId === t.id);
+      const f = focus.find((x) => x.taskId === t.id);
+      return {
+        ...t,
+        remindBeforeMinutes: own.find((r) => r.kind === "deadline")?.remindBeforeMinutes ?? null,
+        todos: todos.filter((d) => d.taskId === t.id),
+        reminders: own,
+        habit: habit
+          ? {
+              id: habit.id,
+              taskId: habit.taskId,
+              name: habit.name,
+              daysOfWeek: habit.daysOfWeek,
+              checkins: checkins.filter((c) => c.habitId === habit.id).map((c) => c.date),
+            }
+          : null,
+        focus: { sessions: f?.sessions ?? 0, minutes: f?.minutes ?? 0 },
+      };
+    }),
+  };
+}
+
+async function currentWeek(habitIds) {
+  const week = weekDates();
+  const found = await rows(
+    "SELECT habit_id, date FROM habit_checkins WHERE habit_id = ANY($1) AND date BETWEEN $2 AND $3",
+    [habitIds, week[0], week[6]]
+  );
+  const grid = new Map(habitIds.map((h) => [h, week.map(() => false)]));
+  for (const c of found) grid.get(c.habitId)[week.indexOf(c.date)] = true;
+  return grid;
+}
+
+async function setCurrentWeek(habitId, completions) {
+  const week = weekDates();
+  await pool.query("DELETE FROM habit_checkins WHERE habit_id = $1 AND date BETWEEN $2 AND $3", [
+    habitId,
+    week[0],
+    week[6],
+  ]);
+  for (const [i, done] of completions.entries()) {
+    if (done) await pool.query("INSERT INTO habit_checkins (habit_id, date) VALUES ($1, $2)", [habitId, week[i]]);
   }
 }
 
@@ -142,356 +428,392 @@ app.post("/auth/signup", async (req, res) => {
   }
 });
 
-// ── Todos ─────────────────────────────────────────────────────────────────────
-
-app.get("/todo", auth, async (req, res) => {
-  try {
-    const { rows } = await pool.query(
-      "SELECT * FROM todos WHERE user_id = $1 ORDER BY created_at DESC",
-      [req.userId]
-    );
-    res.json(rows.map(todoRow));
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.post("/todo", auth, async (req, res) => {
-  try {
-    const { title, description, status, dueDate } = req.body;
-    const { rows } = await pool.query(
-      "INSERT INTO todos (title, description, status, due_date, user_id) VALUES ($1, $2, $3, $4, $5) RETURNING *",
-      [title, description, status || "TODO", dueDate || null, req.userId]
-    );
-    res.json(todoRow(rows[0]));
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.put("/todo/:id", auth, async (req, res) => {
-  try {
-    const { title, description, status, dueDate } = req.body;
-    const { rows } = await pool.query(
-      `UPDATE todos SET
-        title = COALESCE($1, title),
-        description = COALESCE($2, description),
-        status = COALESCE($3, status),
-        due_date = COALESCE($4::timestamp, due_date)
-       WHERE id = $5 AND user_id = $6 RETURNING *`,
-      [title, description, status, dueDate || null, req.params.id, req.userId]
-    );
-    if (!rows[0]) return res.status(404).json({ message: "Not found" });
-    // If the status changed, bring linked reminders in line (two-way sync).
-    if (status !== undefined) {
-      await syncRemindersToTodo(rows[0].id, rows[0].status, req.userId);
-    }
-    res.json(todoRow(rows[0]));
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.delete("/todo/:id", auth, async (req, res) => {
-  try {
-    await pool.query("DELETE FROM todos WHERE id = $1 AND user_id = $2", [
-      req.params.id,
-      req.userId,
-    ]);
-    res.json({ message: "Deleted" });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-// ── Habits ────────────────────────────────────────────────────────────────────
-
-app.get("/hobby", auth, async (req, res) => {
-  try {
-    const { rows } = await pool.query(
-      "SELECT * FROM hobbies WHERE user_id = $1",
-      [req.userId]
-    );
-    res.json(
-      rows.map((r) => ({ id: r.id, name: r.name, completions: r.completions }))
-    );
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.post("/hobby", auth, async (req, res) => {
-  try {
-    const { name, completions } = req.body;
-    const { rows } = await pool.query(
-      "INSERT INTO hobbies (name, completions, user_id) VALUES ($1, $2, $3) RETURNING *",
-      [
-        name,
-        completions || [false, false, false, false, false, false, false],
-        req.userId,
-      ]
-    );
-    const r = rows[0];
-    res.json({ id: r.id, name: r.name, completions: r.completions });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.put("/hobby/:id", auth, async (req, res) => {
-  try {
-    const { name, completions } = req.body;
-    const { rows } = await pool.query(
-      `UPDATE hobbies SET
-        name = COALESCE($1, name),
-        completions = COALESCE($2, completions)
-       WHERE id = $3 AND user_id = $4 RETURNING *`,
-      [name, completions, req.params.id, req.userId]
-    );
-    if (!rows[0]) return res.status(404).json({ message: "Not found" });
-    const r = rows[0];
-    res.json({ id: r.id, name: r.name, completions: r.completions });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.delete("/hobby/:id", auth, async (req, res) => {
-  try {
-    await pool.query("DELETE FROM hobbies WHERE id = $1 AND user_id = $2", [
-      req.params.id,
-      req.userId,
-    ]);
-    res.json({ message: "Deleted" });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-// ── Reminders ────────────────────────────────────────────────────────────────
-
-app.get("/reminder", auth, async (req, res) => {
-  try {
-    const { rows } = await pool.query(
-      "SELECT * FROM reminders WHERE user_id = $1 ORDER BY created_at DESC",
-      [req.userId]
-    );
-    res.json(rows.map(reminderRow));
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.post("/reminder", auth, async (req, res) => {
-  try {
-    const { title, description, date, time, priority, completed, todoId } =
-      req.body;
-    const { rows } = await pool.query(
-      "INSERT INTO reminders (title, description, date, time, priority, completed, todo_id, user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
-      [
-        title,
-        description,
-        date || null,
-        time,
-        priority || "low",
-        completed || false,
-        todoId ?? null,
-        req.userId,
-      ]
-    );
-    res.json(reminderRow(rows[0]));
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.put("/reminder/:id", auth, async (req, res) => {
-  try {
-    const { title, description, date, time, priority, completed, todoId } =
-      req.body;
-    const { rows } = await pool.query(
-      `UPDATE reminders SET
-        title = COALESCE($1, title),
-        description = COALESCE($2, description),
-        date = COALESCE($3::date, date),
-        time = COALESCE($4, time),
-        priority = COALESCE($5, priority),
-        completed = COALESCE($6, completed),
-        todo_id = COALESCE($7, todo_id)
-       WHERE id = $8 AND user_id = $9 RETURNING *`,
-      [
-        title,
-        description,
-        date || null,
-        time,
-        priority,
-        completed,
-        todoId ?? null,
-        req.params.id,
-        req.userId,
-      ]
-    );
-    if (!rows[0]) return res.status(404).json({ message: "Not found" });
-    // If completion changed on a linked reminder, nudge the parent todo.
-    if (completed !== undefined && rows[0].todo_id != null) {
-      await syncTodoToReminders(rows[0].todo_id, req.userId);
-    }
-    res.json(reminderRow(rows[0]));
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-app.delete("/reminder/:id", auth, async (req, res) => {
-  try {
-    await pool.query(
-      "DELETE FROM reminders WHERE id = $1 AND user_id = $2",
-      [req.params.id, req.userId]
-    );
-    res.json({ message: "Deleted" });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
 // ── Goals ─────────────────────────────────────────────────────────────────────
 
-// Format a pg DATE (returned as a local-midnight Date) as YYYY-MM-DD using
-// local calendar parts. Using toISOString here would shift the day in
-// timezones ahead of UTC, mirroring the bug the reminder code avoids.
-function formatDateLocal(d) {
-  if (!d) return null;
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
+app.get("/goal", auth, route(async (req, res) => res.json(await listGoals(req.userId))));
 
-// Enrich goal rows with the ids of their linked todos / habits / reminders so
-// the frontend can compute progress from items it already has loaded.
-async function attachGoalLinks(goalRows) {
-  if (goalRows.length === 0) return [];
-  const ids = goalRows.map((g) => g.id);
-  const [td, hb, rm] = await Promise.all([
-    pool.query("SELECT goal_id, todo_id FROM goal_todos WHERE goal_id = ANY($1)", [ids]),
-    pool.query("SELECT goal_id, habit_id FROM goal_habits WHERE goal_id = ANY($1)", [ids]),
-    pool.query("SELECT goal_id, reminder_id FROM goal_reminders WHERE goal_id = ANY($1)", [ids]),
-  ]);
-  return goalRows.map((g) => ({
-    id: g.id,
-    title: g.title,
-    description: g.description ?? null,
-    targetDate: formatDateLocal(g.target_date),
-    status: g.status,
-    todoIds: td.rows.filter((r) => r.goal_id === g.id).map((r) => r.todo_id),
-    habitIds: hb.rows.filter((r) => r.goal_id === g.id).map((r) => r.habit_id),
-    reminderIds: rm.rows.filter((r) => r.goal_id === g.id).map((r) => r.reminder_id),
-    userId: g.user_id,
-  }));
-}
-
-// Replace the link rows for a goal. `undefined` arrays are left untouched; an
-// empty array clears that link type.
-async function setGoalLinks(goalId, { todoIds, habitIds, reminderIds }) {
-  if (todoIds !== undefined) {
-    await pool.query("DELETE FROM goal_todos WHERE goal_id = $1", [goalId]);
-    for (const todoId of todoIds) {
-      await pool.query(
-        "INSERT INTO goal_todos (goal_id, todo_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-        [goalId, todoId]
-      );
-    }
-  }
-  if (habitIds !== undefined) {
-    await pool.query("DELETE FROM goal_habits WHERE goal_id = $1", [goalId]);
-    for (const habitId of habitIds) {
-      await pool.query(
-        "INSERT INTO goal_habits (goal_id, habit_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-        [goalId, habitId]
-      );
-    }
-  }
-  if (reminderIds !== undefined) {
-    await pool.query("DELETE FROM goal_reminders WHERE goal_id = $1", [goalId]);
-    for (const reminderId of reminderIds) {
-      await pool.query(
-        "INSERT INTO goal_reminders (goal_id, reminder_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-        [goalId, reminderId]
-      );
-    }
+// Old goals page: "linking" an item moves its task into the goal; with all
+// three lists sent, tasks left out move back to General.
+async function applyLegacyLinks(userId, goal, { todoIds, habitIds, reminderIds }) {
+  if (!todoIds && !habitIds && !reminderIds) return;
+  const ids = new Set((todoIds ?? []).map(Number));
+  for (const h of habitIds?.length ? await rows("SELECT task_id FROM habits WHERE id = ANY($1) AND user_id = $2", [habitIds, userId]) : []) ids.add(h.taskId);
+  for (const r of reminderIds?.length ? await rows("SELECT task_id FROM reminders WHERE id = ANY($1) AND user_id = $2", [reminderIds, userId]) : []) ids.add(r.taskId);
+  const list = [...ids];
+  if (list.length) await pool.query("UPDATE tasks SET goal_id = $1 WHERE id = ANY($2) AND user_id = $3", [goal.id, list, userId]);
+  if (todoIds && habitIds && reminderIds && !goal.isGeneral) {
+    const general = await generalGoal(userId);
+    await pool.query("UPDATE tasks SET goal_id = $1 WHERE goal_id = $2 AND NOT (id = ANY($3))", [general.id, goal.id, list]);
   }
 }
 
-app.get("/goal", auth, async (req, res) => {
-  try {
-    const { rows } = await pool.query(
-      "SELECT * FROM goals WHERE user_id = $1 ORDER BY created_at DESC",
-      [req.userId]
-    );
-    res.json(await attachGoalLinks(rows));
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
+const goalSummary = async (userId, goalId) => (await listGoals(userId)).find((g) => g.id === goalId);
 
-app.post("/goal", auth, async (req, res) => {
-  try {
-    const { title, description, targetDate, status, todoIds, habitIds, reminderIds } =
-      req.body;
-    const { rows } = await pool.query(
-      "INSERT INTO goals (title, description, target_date, status, user_id) VALUES ($1, $2, $3, $4, $5) RETURNING *",
-      [title, description ?? null, targetDate || null, status || "active", req.userId]
-    );
-    const goal = rows[0];
-    await setGoalLinks(goal.id, { todoIds, habitIds, reminderIds });
-    const [withLinks] = await attachGoalLinks([goal]);
-    res.json(withLinks);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
+app.post("/goal", auth, route(async (req, res) => {
+  const b = req.body ?? {};
+  const goal = await one(
+    `INSERT INTO goals (user_id, title, description, why, color, target_date, status, position)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, (SELECT COALESCE(MAX(position) + 1, 0) FROM goals WHERE user_id = $1)) RETURNING *`,
+    [req.userId, requireTitle(b.title), b.description ?? null, b.why ?? null, b.color ?? null, b.targetDate || null, b.status ?? "active"]
+  );
+  await applyLegacyLinks(req.userId, goal, b);
+  res.status(201).json(await goalSummary(req.userId, goal.id));
+}));
 
-app.put("/goal/:id", auth, async (req, res) => {
-  try {
-    const { title, description, targetDate, status, todoIds, habitIds, reminderIds } =
-      req.body;
-    const { rows } = await pool.query(
-      `UPDATE goals SET
-        title = COALESCE($1, title),
-        description = COALESCE($2, description),
-        target_date = COALESCE($3, target_date),
-        status = COALESCE($4, status)
-       WHERE id = $5 AND user_id = $6 RETURNING *`,
-      [
-        title ?? null,
-        description ?? null,
-        targetDate || null,
-        status ?? null,
-        req.params.id,
-        req.userId,
-      ]
-    );
-    if (!rows[0]) return res.status(404).json({ message: "Not found" });
-    await setGoalLinks(rows[0].id, { todoIds, habitIds, reminderIds });
-    const [withLinks] = await attachGoalLinks([rows[0]]);
-    res.json(withLinks);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+app.put("/goal/order", auth, route(async (req, res) => {
+  const goalIds = (req.body?.goalIds ?? []).map((g) => id(g, "goalIds"));
+  const own = await rows("SELECT id FROM goals WHERE user_id = $1 ORDER BY position, id", [req.userId]);
+  if (goalIds.some((g) => !own.some((o) => o.id === g))) throw new HttpError(400, "Unknown goal in goalIds");
+  const order = [...new Set(goalIds), ...own.map((o) => o.id).filter((o) => !goalIds.includes(o))];
+  for (const [position, goalId] of order.entries()) {
+    await pool.query("UPDATE goals SET position = $1 WHERE id = $2", [position, goalId]);
   }
-});
+  res.json(await listGoals(req.userId));
+}));
 
-app.delete("/goal/:id", auth, async (req, res) => {
-  try {
-    // Link rows are removed by the ON DELETE CASCADE on the join tables.
-    await pool.query("DELETE FROM goals WHERE id = $1 AND user_id = $2", [
-      req.params.id,
-      req.userId,
+app.get("/goal/:id/tree", auth, route(async (req, res) => {
+  const since = req.query.since || isoDate(new Date(Date.now() - 56 * DAY));
+  res.json(await goalTree(req.userId, id(req.params.id), since));
+}));
+
+app.put("/goal/:id", auth, route(async (req, res) => {
+  const goalId = id(req.params.id);
+  await requireGoal(req.userId, goalId);
+  const b = req.body ?? {};
+  const fields = { title: b.title, description: b.description, why: b.why, color: b.color, target_date: b.targetDate, status: b.status };
+  const entries = Object.entries(fields).filter(([, v]) => v !== undefined);
+  if (b.title !== undefined) requireTitle(b.title);
+  if (entries.length) {
+    const sql = entries.map(([k], i) => `${k} = $${i + 1}`).join(", ");
+    await pool.query(`UPDATE goals SET ${sql}, updated_at = NOW() WHERE id = $${entries.length + 1}`, [
+      ...entries.map(([k, v]) => (k === "target_date" ? v || null : v)),
+      goalId,
     ]);
-    res.json({ message: "Deleted" });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
   }
+  await applyLegacyLinks(req.userId, await requireGoal(req.userId, goalId), b);
+  res.json(await goalSummary(req.userId, goalId));
+}));
+
+app.delete("/goal/:id", auth, route(async (req, res) => {
+  const goal = await requireGoal(req.userId, id(req.params.id));
+  const withTasks = req.query.withTasks === "true";
+  if (!withTasks) {
+    const { n } = await one("SELECT COUNT(*) AS n FROM tasks WHERE goal_id = $1", [goal.id]);
+    if (n > 0) {
+      if (goal.isGeneral) {
+        return res.status(409).json({ error: "The General goal still has tasks. Move them or delete it with its tasks." });
+      }
+      const general = await generalGoal(req.userId);
+      const offset = await nextTaskPosition(general.id);
+      await pool.query("UPDATE tasks SET goal_id = $1, position = position + $2 WHERE goal_id = $3", [general.id, offset, goal.id]);
+    }
+  }
+  await pool.query("DELETE FROM goals WHERE id = $1", [goal.id]);
+  res.json({ message: withTasks ? "Goal and its tasks deleted" : "Goal deleted" });
+}));
+
+app.post("/goal/:id/tasks", auth, route(async (req, res) => {
+  const goal = await requireGoal(req.userId, id(req.params.id));
+  res.status(201).json(await createTask(req.userId, goal.id, req.body ?? {}));
+}));
+
+app.post("/goal/:id/tasks/bulk", auth, route(async (req, res) => {
+  const goal = await requireGoal(req.userId, id(req.params.id));
+  const list = req.body?.tasks;
+  if (!Array.isArray(list) || list.length === 0 || list.length > 30) throw new HttpError(400, "tasks must be a list of 1 to 30 tasks");
+  list.forEach((t) => requireTitle(t?.title));
+  const created = [];
+  for (const t of list) created.push(await createTask(req.userId, goal.id, t));
+  res.status(201).json(created);
+}));
+
+app.put("/goal/:id/tasks/order", auth, route(async (req, res) => {
+  const goal = await requireGoal(req.userId, id(req.params.id));
+  const taskIds = (req.body?.taskIds ?? []).map((t) => id(t, "taskIds"));
+  const own = await rows("SELECT id FROM tasks WHERE goal_id = $1 ORDER BY position, id", [goal.id]);
+  if (taskIds.some((t) => !own.some((o) => o.id === t))) throw new HttpError(400, "taskIds must only contain tasks of this goal");
+  const order = [...new Set(taskIds), ...own.map((o) => o.id).filter((o) => !taskIds.includes(o))];
+  for (const [position, taskId] of order.entries()) {
+    await pool.query("UPDATE tasks SET position = $1 WHERE id = $2", [position, taskId]);
+  }
+  res.json({ taskIds: order });
+}));
+
+// ── Tasks, checklist, habits ──────────────────────────────────────────────────
+
+app.put("/task/:id", auth, route(async (req, res) => {
+  res.json(await updateTask(req.userId, id(req.params.id), req.body ?? {}));
+}));
+
+app.delete("/task/:id", auth, route(async (req, res) => {
+  const task = await requireTask(req.userId, id(req.params.id));
+  await pool.query("DELETE FROM tasks WHERE id = $1", [task.id]);
+  res.json({ message: "Task deleted" });
+}));
+
+app.post("/task/:id/todos", auth, route(async (req, res) => {
+  const task = await requireTask(req.userId, id(req.params.id));
+  const todo = await one(
+    "INSERT INTO task_todos (task_id, title, position) VALUES ($1, $2, (SELECT COALESCE(MAX(position) + 1, 0) FROM task_todos WHERE task_id = $1)) RETURNING *",
+    [task.id, requireTitle(req.body?.title)]
+  );
+  res.status(201).json({ todo, task: await applyChecklistStatus(task.id) });
+}));
+
+app.put("/task-todo/:id", auth, route(async (req, res) => {
+  const current = await requireTaskTodo(req.userId, id(req.params.id));
+  const b = req.body ?? {};
+  const todo = await one(
+    "UPDATE task_todos SET title = COALESCE($1, title), done = COALESCE($2, done), position = COALESCE($3, position) WHERE id = $4 RETURNING *",
+    [b.title === undefined ? null : requireTitle(b.title), b.done ?? null, b.position ?? null, current.id]
+  );
+  res.json({ todo, task: await applyChecklistStatus(current.taskId) });
+}));
+
+app.delete("/task-todo/:id", auth, route(async (req, res) => {
+  const todo = await requireTaskTodo(req.userId, id(req.params.id));
+  await pool.query("DELETE FROM task_todos WHERE id = $1", [todo.id]);
+  res.json({ task: await applyChecklistStatus(todo.taskId) });
+}));
+
+app.put("/task/:id/habit", auth, route(async (req, res) => {
+  const task = await requireTask(req.userId, id(req.params.id));
+  res.json(await upsertHabit(task, req.body?.daysOfWeek));
+}));
+
+app.delete("/task/:id/habit", auth, route(async (req, res) => {
+  const task = await requireTask(req.userId, id(req.params.id));
+  await pool.query("DELETE FROM habits WHERE task_id = $1", [task.id]);
+  res.json({ message: "Habit removed" });
+}));
+
+const checkinDate = (raw) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw new HttpError(400, "date must be YYYY-MM-DD");
+  return raw;
+};
+
+app.put("/habit/:id/checkins/:date", auth, route(async (req, res) => {
+  const habit = await requireHabit(req.userId, id(req.params.id));
+  const date = checkinDate(req.params.date);
+  await pool.query("INSERT INTO habit_checkins (habit_id, date) VALUES ($1, $2) ON CONFLICT DO NOTHING", [habit.id, date]);
+  res.json({ habitId: habit.id, date, done: true });
+}));
+
+app.delete("/habit/:id/checkins/:date", auth, route(async (req, res) => {
+  const habit = await requireHabit(req.userId, id(req.params.id));
+  const date = checkinDate(req.params.date);
+  await pool.query("DELETE FROM habit_checkins WHERE habit_id = $1 AND date = $2", [habit.id, date]);
+  res.json({ habitId: habit.id, date, done: false });
+}));
+
+// ── Focus sessions ────────────────────────────────────────────────────────────
+
+app.post("/focus-session", auth, route(async (req, res) => {
+  const b = req.body ?? {};
+  const taskId = b.taskId == null ? null : (await requireTask(req.userId, id(b.taskId, "taskId"))).id;
+  if (!b.plannedMinutes || b.actualMinutes == null || !b.startedAt || !b.endedAt) {
+    throw new HttpError(400, "plannedMinutes, actualMinutes, startedAt and endedAt are required");
+  }
+  const completed = b.completed ?? true;
+  const session = await one(
+    `INSERT INTO focus_sessions (user_id, task_id, mode_name, planned_minutes, actual_minutes, started_at, ended_at, completed)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+    [req.userId, taskId, b.modeName ?? null, b.plannedMinutes, b.actualMinutes, new Date(b.startedAt), new Date(b.endedAt), completed]
+  );
+  if (completed) {
+    const day = b.date || isoDate(new Date(b.endedAt));
+    const existing = await one("SELECT id FROM session_counts WHERE user_id = $1 AND date = $2", [req.userId, day]);
+    if (existing) await pool.query("UPDATE session_counts SET session_count = session_count + 1 WHERE id = $1", [existing.id]);
+    else await pool.query("INSERT INTO session_counts (session_count, date, user_id) VALUES (1, $1, $2)", [day, req.userId]);
+  }
+  res.status(201).json(session);
+}));
+
+app.get("/focus-session", auth, route(async (req, res) => {
+  const params = [req.userId];
+  let where = "user_id = $1";
+  if (req.query.taskId) where += ` AND task_id = $${params.push(id(req.query.taskId, "taskId"))}`;
+  if (req.query.from) where += ` AND ended_at >= $${params.push(req.query.from)}::date`;
+  if (req.query.to) where += ` AND ended_at < ($${params.push(req.query.to)}::date + 1)`;
+  res.json(await rows(`SELECT * FROM focus_sessions WHERE ${where} ORDER BY ended_at DESC LIMIT 500`, params));
+}));
+
+// ── User ──────────────────────────────────────────────────────────────────────
+
+app.put("/user/timezone", auth, route(async (req, res) => {
+  const tz = req.body?.timezone;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+  } catch {
+    throw new HttpError(400, "timezone must be an IANA zone name");
+  }
+  // The mock stores the zone but doesn't convert reminder times.
+  await pool.query("UPDATE users SET timezone = $1 WHERE id = $2", [tz, req.userId]);
+  res.json({ timezone: tz, converted: 0 });
+}));
+
+// ── Legacy: TODO board (/todo) ────────────────────────────────────────────────
+// A "todo" is a task, in the old shape. New ones go to the General goal.
+
+const legacyTodo = (t) => ({
+  id: t.id,
+  userId: t.userId,
+  goalId: t.goalId,
+  title: t.title,
+  description: t.description ?? "",
+  status: t.status,
+  dueDate: t.dueAt,
 });
+
+app.get("/todo", auth, route(async (req, res) => {
+  res.json((await rows("SELECT * FROM tasks WHERE user_id = $1 ORDER BY id", [req.userId])).map(legacyTodo));
+}));
+
+app.post("/todo", auth, route(async (req, res) => {
+  const b = req.body ?? {};
+  const general = await generalGoal(req.userId);
+  const task = await createTask(req.userId, general.id, { ...b, dueAt: b.dueDate });
+  res.json(legacyTodo(task));
+}));
+
+app.put("/todo/:id", auth, route(async (req, res) => {
+  const b = req.body ?? {};
+  const { title, description, status } = b;
+  const task = await updateTask(req.userId, id(req.params.id), { title, description, status, dueAt: b.dueDate });
+  res.json(legacyTodo(task));
+}));
+
+app.delete("/todo/:id", auth, route(async (req, res) => {
+  const task = await requireTask(req.userId, id(req.params.id));
+  await pool.query("DELETE FROM tasks WHERE id = $1", [task.id]);
+  res.json({ message: "Todo deleted" });
+}));
+
+// ── Legacy: habit tracker (/hobby) ────────────────────────────────────────────
+// `completions` is this week (Mon..Sun), read from and written to check-ins.
+
+async function legacyHabits(habits) {
+  const grid = await currentWeek(habits.map((h) => h.id));
+  return habits.map((h) => ({ id: h.id, userId: h.userId, taskId: h.taskId, name: h.name, daysOfWeek: h.daysOfWeek, completions: grid.get(h.id) }));
+}
+
+app.get("/hobby", auth, route(async (req, res) => {
+  res.json(await legacyHabits(await rows("SELECT * FROM habits WHERE user_id = $1 ORDER BY id", [req.userId])));
+}));
+
+app.post("/hobby", auth, route(async (req, res) => {
+  const name = requireTitle(req.body?.name, "name");
+  const general = await generalGoal(req.userId);
+  const task = await createTask(req.userId, general.id, { title: name, status: "In Progress", habit: {} });
+  const habit = await one("SELECT * FROM habits WHERE task_id = $1", [task.id]);
+  if (Array.isArray(req.body.completions)) await setCurrentWeek(habit.id, req.body.completions);
+  res.json((await legacyHabits([habit]))[0]);
+}));
+
+app.put("/hobby/:id", auth, route(async (req, res) => {
+  const habit = await requireHabit(req.userId, id(req.params.id));
+  const { name, completions } = req.body ?? {};
+  if (name !== undefined) {
+    await pool.query("UPDATE habits SET name = $1 WHERE id = $2", [requireTitle(name, "name"), habit.id]);
+    await pool.query("UPDATE tasks SET title = $1 WHERE id = $2", [name.trim(), habit.taskId]);
+  }
+  if (Array.isArray(completions)) await setCurrentWeek(habit.id, completions);
+  res.json((await legacyHabits([await one("SELECT * FROM habits WHERE id = $1", [habit.id])]))[0]);
+}));
+
+app.delete("/hobby/:id", auth, route(async (req, res) => {
+  const habit = await requireHabit(req.userId, id(req.params.id));
+  await pool.query("DELETE FROM habits WHERE id = $1", [habit.id]);
+  res.json({ message: "Habit deleted" });
+}));
+
+// ── Legacy: reminder calendar (/reminder) ─────────────────────────────────────
+// Every reminder belongs to a task: one made without a todoId becomes a task
+// in General with this reminder as its deadline.
+
+const legacyReminder = (r) => ({
+  id: r.id,
+  userId: r.userId,
+  todoId: r.taskId,
+  kind: r.kind,
+  title: r.title,
+  description: r.description,
+  date: r.date,
+  time: r.time,
+  priority: r.priority,
+  completed: r.completed,
+  remindBeforeMinutes: r.remindBeforeMinutes,
+});
+
+app.get("/reminder", auth, route(async (req, res) => {
+  res.json((await rows("SELECT * FROM reminders WHERE user_id = $1 ORDER BY id", [req.userId])).map(legacyReminder));
+}));
+
+app.post("/reminder", auth, route(async (req, res) => {
+  const b = req.body ?? {};
+  const title = requireTitle(b.title);
+  if (!b.date || !b.time) throw new HttpError(400, "date and time are required");
+  const priority = checkEnum(b.priority, PRIORITIES, "priority") ?? "medium";
+  let taskId;
+  let kind = "custom";
+  if (b.todoId != null) {
+    taskId = (await requireTask(req.userId, id(b.todoId, "todoId"))).id;
+  } else {
+    const general = await generalGoal(req.userId);
+    const hhmm = String(b.time).slice(0, 5).padStart(5, "0");
+    const task = await createTask(req.userId, general.id, { title, description: b.description ?? null, priority, dueAt: `${b.date}T${hhmm}:00Z` });
+    taskId = task.id;
+    kind = "deadline";
+  }
+  const reminder = await one(
+    `INSERT INTO reminders (user_id, task_id, kind, title, description, date, time, priority, completed, remind_before_minutes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false, $9) RETURNING *`,
+    [req.userId, taskId, kind, title, b.description ?? null, b.date, b.time, priority, b.remindBeforeMinutes ?? null]
+  );
+  res.json(legacyReminder(reminder));
+}));
+
+app.put("/reminder/:id", auth, route(async (req, res) => {
+  const current = await requireReminder(req.userId, id(req.params.id));
+  const b = req.body ?? {};
+  const trigger = b.date !== undefined || b.time !== undefined || b.remindBeforeMinutes !== undefined;
+  const reminder = await one(
+    `UPDATE reminders SET
+       title = COALESCE($1, title), description = COALESCE($2, description), date = COALESCE($3::date, date),
+       time = COALESCE($4, time), priority = COALESCE($5, priority), completed = COALESCE($6, completed),
+       remind_before_minutes = CASE WHEN $7 THEN $8 ELSE remind_before_minutes END,
+       reminder_email_sent_at = CASE WHEN $9 THEN NULL ELSE reminder_email_sent_at END
+     WHERE id = $10 RETURNING *`,
+    [
+      b.title ?? null,
+      b.description ?? null,
+      b.date ?? null,
+      b.time ?? null,
+      checkEnum(b.priority, PRIORITIES, "priority") ?? null,
+      b.completed ?? null,
+      b.remindBeforeMinutes !== undefined,
+      b.remindBeforeMinutes ?? null,
+      trigger,
+      current.id,
+    ]
+  );
+  if (current.kind === "deadline" && (b.date !== undefined || b.time !== undefined || b.title !== undefined)) {
+    const hhmm = String(reminder.time).slice(0, 5).padStart(5, "0");
+    await pool.query("UPDATE tasks SET due_at = $1, title = $2 WHERE id = $3", [
+      new Date(`${reminder.date}T${hhmm}:00Z`),
+      reminder.title,
+      reminder.taskId,
+    ]);
+  }
+  if (b.completed !== undefined && b.completed !== current.completed) await applyReminderStatus(current.taskId);
+  res.json(legacyReminder(reminder));
+}));
+
+app.delete("/reminder/:id", auth, route(async (req, res) => {
+  const reminder = await requireReminder(req.userId, id(req.params.id));
+  await pool.query("DELETE FROM reminders WHERE id = $1", [reminder.id]);
+  res.json({ message: "Reminder deleted" });
+}));
 
 // ── Timer modes ───────────────────────────────────────────────────────────────
 
