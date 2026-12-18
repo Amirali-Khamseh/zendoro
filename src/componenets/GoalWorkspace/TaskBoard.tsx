@@ -27,13 +27,25 @@ import { STATUS_META } from "./taskStyles";
 interface TaskBoardProps {
   tasks: GoalTask[];
   onDelete: (task: GoalTask) => void;
+  onOpen: (task: GoalTask) => void;
 }
 
-function Card({ task, onDelete, overlay }: { task: GoalTask; onDelete: (task: GoalTask) => void; overlay?: boolean }) {
+function Card({
+  task,
+  onDelete,
+  onOpen,
+  overlay,
+}: {
+  task: GoalTask;
+  onDelete: (task: GoalTask) => void;
+  onOpen?: (task: GoalTask) => void;
+  overlay?: boolean;
+}) {
   return (
     <div
+      onClick={() => onOpen?.(task)}
       className={cn(
-        "rounded-lg border border-white/10 bg-[#0b1324]/90 p-2.5",
+        "rounded-lg border border-white/10 bg-[#0b1324]/90 p-2.5 transition-colors hover:border-white/20",
         overlay && "rotate-1 border-white/25 shadow-xl",
       )}
     >
@@ -46,14 +58,27 @@ function Card({ task, onDelete, overlay }: { task: GoalTask; onDelete: (task: Go
         >
           {task.title}
         </p>
-        {!overlay && <TaskMenu task={task} onDelete={onDelete} />}
+        {!overlay && (
+          // The menu's own clicks shouldn't also open the task.
+          <span onClick={(e) => e.stopPropagation()}>
+            <TaskMenu task={task} onDelete={onDelete} />
+          </span>
+        )}
       </div>
       <TaskBadges task={task} className="mt-1" />
     </div>
   );
 }
 
-function DraggableCard({ task, onDelete }: { task: GoalTask; onDelete: (task: GoalTask) => void }) {
+function DraggableCard({
+  task,
+  onDelete,
+  onOpen,
+}: {
+  task: GoalTask;
+  onDelete: (task: GoalTask) => void;
+  onOpen: (task: GoalTask) => void;
+}) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
   });
@@ -68,9 +93,13 @@ function DraggableCard({ task, onDelete }: { task: GoalTask; onDelete: (task: Go
       className="cursor-grab active:cursor-grabbing"
       {...attributes}
       {...listeners}
-      aria-label={`${task.title}, ${STATUS_META[task.status].label}. Drag to change status.`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !isDragging) onOpen(task);
+        listeners?.onKeyDown?.(e);
+      }}
+      aria-label={`${task.title}, ${STATUS_META[task.status].label}. Press Enter to open, Space to drag to another status.`}
     >
-      <Card task={task} onDelete={onDelete} />
+      <Card task={task} onDelete={onDelete} onOpen={onOpen} />
     </div>
   );
 }
@@ -101,13 +130,16 @@ function Column({ status, count, children }: { status: TaskStatus; count: number
 }
 
 /** The goal's tasks by status. Dragging a card to a column sets its status. */
-export function TaskBoard({ tasks, onDelete }: TaskBoardProps) {
+export function TaskBoard({ tasks, onDelete, onOpen }: TaskBoardProps) {
   const updateTask = useGoalTreeStore((s) => s.updateTask);
   const [activeId, setActiveId] = useState<number | null>(null);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-    useSensor(KeyboardSensor),
+    // Space picks a card up; Enter is left for opening it.
+    useSensor(KeyboardSensor, {
+      keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] },
+    }),
   );
   const active = activeId ? tasks.find((t) => t.id === activeId) : null;
 
@@ -133,7 +165,7 @@ export function TaskBoard({ tasks, onDelete }: TaskBoardProps) {
           return (
             <Column key={status} status={status} count={inColumn.length}>
               {inColumn.map((task) => (
-                <DraggableCard key={task.id} task={task} onDelete={onDelete} />
+                <DraggableCard key={task.id} task={task} onDelete={onDelete} onOpen={onOpen} />
               ))}
             </Column>
           );

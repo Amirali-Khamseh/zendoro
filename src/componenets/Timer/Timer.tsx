@@ -7,14 +7,19 @@ import { useModeStore, type ZendoroModeType } from "@/zustand/modeStore";
 import { getNextSessionInfo } from "./utils/getNextSessionInfo";
 import { getCurrentSessionIcon } from "./utils/getCurrentSessionIcon";
 import SessionCount from "./SessionCount";
-import { API_BASE_URL } from "@/constants/data";
-import { getAuthToken } from "@/lib/authHelpers";
+import { useGoalTreeStore } from "@/zustand/goalTreeStore";
 
 type Props = {
   initialTime: number;
+  /** The task being worked on; its focus sessions are saved against it. */
+  taskId?: number;
+  goalId?: number;
 };
 
-export function Timer({ initialTime }: Props) {
+/** What ended the last focus session, for saving it once the count has moved on. */
+type EndedFocus = { completed: boolean; actualMs: number };
+
+export function Timer({ initialTime, taskId, goalId }: Props) {
   const { currentMode, fetchFocusSessionCount } = useModeStore() as {
     currentMode: ZendoroModeType | null;
     fetchFocusSessionCount?: () => Promise<void>;
@@ -34,8 +39,18 @@ export function Timer({ initialTime }: Props) {
 
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const isRunningRef = useRef(false);
+  const logFocusSession = useGoalTreeStore((s) => s.logFocusSession);
+  // When the current focus session first started, and how the last one ended.
+  const focusStartedAt = useRef<Date | null>(null);
+  const endedFocus = useRef<EndedFocus | null>(null);
 
   const isInFocusSession = currentSessionType === "focus";
+
+  // A session that runs out stops the timer from inside the countdown; keep
+  // the ref in step so Play works straight after.
+  useEffect(() => {
+    isRunningRef.current = isRunning;
+  }, [isRunning]);
 
   // Initialize timer when currentMode is first loaded
   useEffect(() => {
@@ -52,6 +67,7 @@ export function Timer({ initialTime }: Props) {
             setIsRunning(false);
 
             if (currentSessionType === "focus") {
+              endedFocus.current = { completed: true, actualMs: focusTime };
               const newCount = focusSessionCount + 1;
               setFocusSessionCount(newCount);
 
@@ -99,46 +115,45 @@ export function Timer({ initialTime }: Props) {
       }
     }
   }, [focusTime, shortBreak, longBreak, currentSessionType]);
-  //Keep the number of focus sessions
+  // Save each focus session that ended: run to the end, or skipped partway.
   useEffect(() => {
-    const updateSessionCount = async () => {
-      try {
-        if (focusSessionCount === 0) return;
-        const response = await fetch(`${API_BASE_URL}/timer/session-count`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${getAuthToken()}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            sessionCount: focusSessionCount,
-            date: new Date().toISOString(),
-          }),
-        });
-        if (!response.ok) {
-          throw new Error("Failed to update session count");
-        }
-        // After successfully updating the API, refresh the Zustand store
-        if (fetchFocusSessionCount) {
-          await fetchFocusSessionCount();
-        }
-      } catch (error) {
-        console.error("Error updating focus session count:", error);
-      }
-    };
-
-    updateSessionCount();
-  }, [focusSessionCount, fetchFocusSessionCount]);
+    const ended = endedFocus.current;
+    if (focusSessionCount === 0 || !ended) return;
+    endedFocus.current = null;
+    const startedAt = focusStartedAt.current;
+    focusStartedAt.current = null;
+    const actualMinutes = Math.round(ended.actualMs / 60000);
+    // Skipped before it really got going: nothing worth saving.
+    if (!startedAt || actualMinutes < 1) return;
+    logFocusSession(goalId ?? null, {
+      taskId: taskId ?? null,
+      modeName: currentMode?.name ?? null,
+      plannedMinutes: Math.max(1, Math.round(focusTime / 60000)),
+      actualMinutes,
+      startedAt,
+      endedAt: new Date(),
+      completed: ended.completed,
+    }).then(() => fetchFocusSessionCount?.());
+    // Runs when the count moves on; the other values are read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusSessionCount]);
   {
     /* Handlers and Helper functions */
   }
+  const markFocusStart = () => {
+    if (currentSessionType === "focus" && !focusStartedAt.current) {
+      focusStartedAt.current = new Date();
+    }
+  };
   const toggleTimerState = () => {
     const next = !isRunningRef.current;
+    if (next) markFocusStart();
     isRunningRef.current = next;
     setIsRunning(next);
   };
   const start = () => {
     if (!isRunningRef.current) {
+      markFocusStart();
       isRunningRef.current = true;
       setIsRunning(true);
     }
@@ -148,8 +163,10 @@ export function Timer({ initialTime }: Props) {
     setIsRunning(false);
   };
   const reset = () => {
+    isRunningRef.current = false;
     setIsRunning(false);
     if (currentSessionType === "focus") {
+      focusStartedAt.current = null; // a reset focus session starts over
       setTimeLeft(focusTime);
     } else if (currentSessionType === "shortBreak") {
       setTimeLeft(shortBreak);
@@ -159,6 +176,7 @@ export function Timer({ initialTime }: Props) {
   };
   const handleSkip = () => {
     if (isInFocusSession) {
+      endedFocus.current = { completed: false, actualMs: focusTime - timeLeft };
       const newCount = focusSessionCount + 1;
       setFocusSessionCount(newCount);
 
@@ -174,6 +192,7 @@ export function Timer({ initialTime }: Props) {
       setCurrentSessionType("focus");
     }
 
+    isRunningRef.current = false;
     setIsRunning(false);
   };
 
