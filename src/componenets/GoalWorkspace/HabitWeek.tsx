@@ -8,7 +8,16 @@ import { WEEKDAY_SHORT } from "./taskStyles";
  * This week's days for a habit task, Monday first. Scheduled days up to today
  * can be checked off; later ones show what's coming; other days are dimmed.
  */
-export function HabitWeek({ task, showLabels = true }: { task: GoalTask; showLabels?: boolean }) {
+export function HabitWeek({
+  task,
+  showLabels = true,
+  size = "md",
+}: {
+  task: GoalTask;
+  showLabels?: boolean;
+  /** "sm" fits the grid in a tree card. */
+  size?: "md" | "sm";
+}) {
   const setCheckin = useGoalTreeStore((s) => s.setCheckin);
   const habit = task.habit;
   if (!habit) return null;
@@ -20,7 +29,7 @@ export function HabitWeek({ task, showLabels = true }: { task: GoalTask; showLab
   const saved = habit.id > 0;
 
   return (
-    <div className="grid grid-cols-7 gap-1.5">
+    <div className={cn("grid grid-cols-7", size === "sm" ? "gap-1" : "gap-1.5")}>
       {week.map((date, day) => {
         const scheduled = habit.daysOfWeek.includes(day);
         const done = checked.has(date);
@@ -50,7 +59,8 @@ export function HabitWeek({ task, showLabels = true }: { task: GoalTask; showLab
               }
               title={label}
               className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-lg border text-xs transition-colors",
+                "flex items-center justify-center border transition-colors",
+                size === "sm" ? "h-6 w-6 rounded-md text-[10px]" : "h-8 w-8 rounded-lg text-xs",
                 !scheduled && "border-transparent bg-white/[0.02] text-white/15",
                 scheduled && done && "border-fuchsia-400/60 bg-fuchsia-500/80 text-white",
                 scheduled && !done && !future && "border-white/20 bg-white/5 text-white/50 hover:border-fuchsia-300/60 hover:bg-fuchsia-500/10",
@@ -58,7 +68,7 @@ export function HabitWeek({ task, showLabels = true }: { task: GoalTask; showLab
                 isToday && "ring-1 ring-sky-400/60 ring-offset-1 ring-offset-[#0b1324]",
               )}
             >
-              {done ? <Check className="h-4 w-4" /> : Number(date.slice(8))}
+              {done ? <Check className={size === "sm" ? "h-3 w-3" : "h-4 w-4"} /> : Number(date.slice(8))}
             </button>
           </div>
         );

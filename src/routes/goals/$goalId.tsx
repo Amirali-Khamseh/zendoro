@@ -1,5 +1,5 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { isAuthenticated } from "@/lib/authVerification";
 import { computeGoalProgress } from "@/lib/goalProgress";
 import { getJourneyState, type JourneyStepId } from "@/lib/journey";
@@ -43,6 +44,11 @@ import { TaskBoard } from "@/componenets/GoalWorkspace/TaskBoard";
 import { GoalOutline } from "@/componenets/GoalWorkspace/GoalOutline";
 import { TaskDrawer } from "@/componenets/GoalWorkspace/TaskDrawer";
 import { ThisWeek } from "@/componenets/GoalWorkspace/ThisWeek";
+
+// The canvas library is large and phones don't use it: load it with the tab.
+const GoalTreeCanvas = lazy(() =>
+  import("@/componenets/GoalTree/GoalTreeCanvas").then((m) => ({ default: m.GoalTreeCanvas })),
+);
 
 type Tab = "tree" | "tasks" | "board" | "week";
 const TABS: Tab[] = ["tree", "tasks", "board", "week"];
@@ -224,7 +230,7 @@ function GoalWorkspace() {
   const { goalId: rawId } = Route.useParams();
   const goalId = Number(rawId);
   const validId = Number.isInteger(goalId) && goalId > 0;
-  const { tab = "tasks", task: openTaskId } = Route.useSearch();
+  const { tab: tabParam, task: openTaskId } = Route.useSearch();
   const navigate = useNavigate();
 
   const tree = useGoalTreeStore((s) => s.trees[goalId]);
@@ -238,6 +244,16 @@ function GoalWorkspace() {
   const [deletingGoal, setDeletingGoal] = useState(false);
   const [deletingTask, setDeletingTask] = useState<GoalTask | null>(null);
   const [listAction, setListAction] = useState<TaskListAction | null>(null);
+  // The canvas needs room; phones get the same tree as an outline.
+  const wide = useMediaQuery("(min-width: 768px)");
+
+  // Without a tab in the link: the tree, or the task list for a goal with no
+  // tasks yet. Chosen once per goal, so adding the first task doesn't switch tabs.
+  const [defaultTab, setDefaultTab] = useState<{ goalId: number; tab: Tab } | null>(null);
+  if (tree && defaultTab?.goalId !== goalId) {
+    setDefaultTab({ goalId, tab: tree.tasks.length > 0 ? "tree" : "tasks" });
+  }
+  const tab: Tab = tabParam ?? (defaultTab?.goalId === goalId ? defaultTab.tab : "tree");
 
   useDocumentTitle(tree?.title ?? "Goal");
 
@@ -355,7 +371,19 @@ function GoalWorkspace() {
         </TabsList>
 
         <TabsContent value="tree">
-          <GoalOutline tree={tree} onOpen={openTask} />
+          {wide ? (
+            <Suspense fallback={<Skeleton className="h-[min(72vh,760px)] min-h-[440px] rounded-xl bg-white/5" />}>
+              <GoalTreeCanvas
+                key={tree.id}
+                tree={tree}
+                openTaskId={drawerTask?.id ?? null}
+                onOpen={openTask}
+                onEditGoal={() => setEditOpen(true)}
+              />
+            </Suspense>
+          ) : (
+            <GoalOutline tree={tree} onOpen={openTask} />
+          )}
         </TabsContent>
         <TabsContent value="tasks">
           <TaskList
