@@ -1,195 +1,108 @@
 import { describe, it, expect } from "vitest";
-import { computeGoalProgress, progressForGoal } from "./goalProgress";
-import type { Todo } from "@/zustand/todoStore";
-import type { Habit } from "@/zustand/habbitStore";
-import type { Reminder } from "@/zustand/reminderStore";
-import type { Goal } from "@/zustand/goalStore";
+import {
+  computeGoalProgress,
+  habitWeekRatio,
+  taskProgress,
+  weekDates,
+} from "./goalProgress";
+import { habit, task, todos, tree } from "@/test/goalBuilders";
 
-// ── Builders ────────────────────────────────────────────────────────────────
+// Wednesday 2026-12-16, local time. Its week runs Mon 14 to Sun 20.
+const today = new Date(2026, 11, 16, 15, 30);
 
-const todo = (id: number, status: Todo["status"]): Todo => ({
-  id,
-  title: `todo ${id}`,
-  description: "",
-  status,
-  dueDate: null,
+describe("weekDates", () => {
+  it("runs Monday to Sunday around the given day", () => {
+    expect(weekDates(today)).toEqual([
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+    ]);
+  });
+
+  it("treats Sunday as the end of the week, not the start", () => {
+    expect(weekDates(new Date(2026, 11, 20))[0]).toBe("2026-12-14");
+    expect(weekDates(new Date(2026, 11, 21))[0]).toBe("2026-12-21");
+  });
 });
 
-const reminder = (id: number, completed: boolean): Reminder => ({
-  id,
-  title: `reminder ${id}`,
-  date: new Date(2026, 0, 1),
-  time: "10:00",
-  priority: "low",
-  completed,
+describe("habitWeekRatio", () => {
+  it("counts check-ins on scheduled days of this week only", () => {
+    // Mon, Wed, Fri scheduled; Mon and Tue checked, plus a Monday last week.
+    const h = habit(1, [0, 2, 4], ["2026-12-07", "2026-12-14", "2026-12-15"]);
+    expect(habitWeekRatio(h, today)).toBeCloseTo(1 / 3);
+  });
+
+  it("is on track when no days are scheduled", () => {
+    expect(habitWeekRatio(habit(1, []), today)).toBe(1);
+  });
 });
 
-// `doneDays` = how many of the 7 weekday slots are completed.
-const habit = (id: number | string, doneDays: number): Habit => ({
-  id: id as unknown as string,
-  name: `habit ${id}`,
-  completions: Array.from({ length: 7 }, (_, i) => i < doneDays) as Habit["completions"],
-});
+describe("taskProgress", () => {
+  it("counts Done in full and excludes Kill", () => {
+    expect(taskProgress(task(1, { status: "Done", todos: todos(1, 0, 3) }), today)).toBe(1);
+    expect(taskProgress(task(1, { status: "Kill" }), today)).toBeNull();
+  });
 
-// ── computeGoalProgress ───────────────────────────────────────────────────────
+  it("uses the checklist share for open tasks, 0 without a checklist", () => {
+    expect(taskProgress(task(1, { todos: todos(1, 1, 4) }), today)).toBe(0.25);
+    expect(taskProgress(task(1, { status: "In Progress" }), today)).toBe(0);
+  });
+
+  it("uses this week's check-ins for a habit task", () => {
+    const h = habit(1, [0, 1], ["2026-12-14"]);
+    expect(taskProgress(task(1, { habit: h, todos: todos(1, 0, 2) }), today)).toBe(0.5);
+  });
+});
 
 describe("computeGoalProgress", () => {
-  it("reports an empty goal with no linked items", () => {
-    const p = computeGoalProgress([], [], []);
-    expect(p).toEqual({
+  it("reports an empty goal", () => {
+    expect(computeGoalProgress(tree([]), today)).toEqual({
       percent: 0,
+      tasks: { done: 0, total: 0, killed: 0 },
       todos: { done: 0, total: 0 },
-      reminders: { done: 0, total: 0 },
-      habits: { ratio: 0, count: 0 },
+      habits: { count: 0, ratio: 0 },
       isEmpty: true,
     });
   });
 
-  it("counts a single completed todo as 100%", () => {
-    const p = computeGoalProgress([todo(1, "Done")], [], []);
-    expect(p.percent).toBe(100);
-    expect(p.todos).toEqual({ done: 1, total: 1 });
+  it("averages live tasks and leaves killed ones out", () => {
+    const p = computeGoalProgress(
+      tree([
+        task(1, { status: "Done" }), // 1
+        task(2, { todos: todos(2, 1, 2) }), // 0.5
+        task(3), // 0
+        task(4, { status: "Kill", todos: todos(4, 0, 5) }), // excluded
+      ]),
+      today,
+    );
+    expect(p.percent).toBe(50);
+    expect(p.tasks).toEqual({ done: 1, total: 3, killed: 1 });
+    expect(p.todos).toEqual({ done: 1, total: 2 });
     expect(p.isEmpty).toBe(false);
   });
 
-  it("treats TODO / In Progress as not done", () => {
-    const p = computeGoalProgress([todo(1, "TODO"), todo(2, "In Progress")], [], []);
-    expect(p.percent).toBe(0);
-    expect(p.todos).toEqual({ done: 0, total: 2 });
-  });
-
-  it("excludes 'Kill' todos from both numerator and denominator", () => {
-    // 1 done + 1 killed → killed is ignored, so 1/1 = 100%, not 1/2 = 50%.
-    const p = computeGoalProgress([todo(1, "Done"), todo(2, "Kill")], [], []);
-    expect(p.percent).toBe(100);
-    expect(p.todos).toEqual({ done: 1, total: 1 });
-  });
-
-  it("counts completed reminders", () => {
+  it("reports the average habit ratio for the week", () => {
     const p = computeGoalProgress(
-      [],
-      [],
-      [reminder(1, true), reminder(2, false), reminder(3, false)],
+      tree([
+        task(1, { habit: habit(1, [0, 1], ["2026-12-14", "2026-12-15"]) }), // 1
+        task(2, { habit: habit(2, [0, 1, 2, 3], ["2026-12-14"]) }), // 0.25
+      ]),
+      today,
     );
-    expect(p.reminders).toEqual({ done: 1, total: 3 });
-    expect(p.percent).toBe(33); // round(1/3 * 100)
-  });
-
-  it("scores a habit by its current-week completion ratio", () => {
-    // one habit at 4/7 days → 57% (round(4/7*100))
-    const p = computeGoalProgress([], [habit(1, 4)], []);
-    expect(p.habits).toEqual({ ratio: 4 / 7, count: 1 });
-    expect(p.percent).toBe(57);
-  });
-
-  it("averages the ratio across multiple habits", () => {
-    const p = computeGoalProgress([], [habit(1, 7), habit(2, 0)], []);
-    // (1.0 + 0) / 2 contributions over 2 habits → 50%
-    expect(p.percent).toBe(50);
-    expect(p.habits.ratio).toBe(0.5);
     expect(p.habits.count).toBe(2);
+    expect(p.habits.ratio).toBeCloseTo(0.625);
+    expect(p.percent).toBe(63);
   });
 
-  it("blends todos, reminders, and habits with equal weight", () => {
-    // todo done (1) + reminder done (1) + habit 7/7 (1) over 3 units = 100%
+  it("is a full 100 when every live task is done", () => {
     const p = computeGoalProgress(
-      [todo(1, "Done")],
-      [habit(1, 7)],
-      [reminder(1, true)],
+      tree([task(1, { status: "Done" }), task(2, { status: "Kill" })]),
+      today,
     );
     expect(p.percent).toBe(100);
-  });
-
-  it("computes a realistic partial blend", () => {
-    // todosDone=1 (of 2 live), remindersDone=1 (of 2), habitScore=0 (0/7 habit)
-    // completed = 1 + 1 + 0 = 2; total = 2 + 2 + 1 = 5 → 40%
-    const p = computeGoalProgress(
-      [todo(1, "Done"), todo(2, "TODO")],
-      [habit(1, 0)],
-      [reminder(1, true), reminder(2, false)],
-    );
-    expect(p.percent).toBe(40);
-    expect(p.todos.total).toBe(2);
-  });
-
-  // ── Edge cases worth flagging ──────────────────────────────────────────────
-
-  it("EDGE: a goal linked only to 'Kill' todos reports as empty", () => {
-    // All linked todos are abandoned → total collapses to 0, so the UI shows
-    // "No items linked yet" even though items ARE linked. Documents current
-    // behavior; see notes for the recommended fix.
-    const p = computeGoalProgress([todo(1, "Kill"), todo(2, "Kill")], [], []);
-    expect(p.isEmpty).toBe(true);
-    expect(p.percent).toBe(0);
-  });
-
-  it("EDGE: Math.round can report 100% before genuine completion", () => {
-    // 199 of 200 reminders done = 99.5% → rounds UP to 100. A future
-    // auto-complete keyed on percent === 100 would fire one item early.
-    const reminders = Array.from({ length: 200 }, (_, i) => reminder(i, i < 199));
-    const p = computeGoalProgress([], [], reminders);
-    expect(p.percent).toBe(100);
-    expect(p.reminders.done).toBe(199); // ...but not actually all done
-  });
-
-  it("EDGE: tiny progress rounds down to 0%", () => {
-    // 1 of 300 done = 0.33% → rounds to 0, looks like no progress.
-    const reminders = Array.from({ length: 300 }, (_, i) => reminder(i, i < 1));
-    const p = computeGoalProgress([], [], reminders);
-    expect(p.percent).toBe(0);
-    expect(p.reminders.done).toBe(1);
-  });
-});
-
-// ── progressForGoal (id resolution) ───────────────────────────────────────────
-
-const makeGoal = (over: Partial<Goal>): Goal => ({
-  id: 1,
-  title: "g",
-  description: null,
-  targetDate: null,
-  status: "active",
-  todoIds: [],
-  habitIds: [],
-  reminderIds: [],
-  ...over,
-});
-
-describe("progressForGoal", () => {
-  it("resolves only the linked items, ignoring the rest", () => {
-    const todos = [todo(1, "Done"), todo(2, "TODO"), todo(3, "Done")];
-    const goal = makeGoal({ todoIds: [1, 2] }); // not 3
-    const p = progressForGoal(goal, todos, [], []);
-    expect(p.todos).toEqual({ done: 1, total: 2 });
-  });
-
-  it("matches habit ids whether they are integers (prod) or UUIDs (mock)", () => {
-    const intHabit = habit(5, 7);
-    const uuidHabit = habit("a1b2-uuid", 0);
-    // goal stores one as a number and one as a string — both should match.
-    const goal = makeGoal({ habitIds: [5, "a1b2-uuid"] });
-    const p = progressForGoal(goal, [], [intHabit, uuidHabit], []);
-    expect(p.habits.count).toBe(2);
-    expect(p.habits.ratio).toBe(0.5); // (1.0 + 0) / 2
-  });
-
-  it("matches a numeric habit id stored as a string and vice versa", () => {
-    const h = habit(7, 7);
-    const goal = makeGoal({ habitIds: ["7"] }); // string form of a numeric id
-    const p = progressForGoal(goal, [], [h], []);
-    expect(p.habits.count).toBe(1);
-  });
-
-  it("EDGE: silently drops stale links to deleted items", () => {
-    // goal references todo 99 which no longer exists → excluded, no crash.
-    const goal = makeGoal({ todoIds: [1, 99], reminderIds: [42] });
-    const p = progressForGoal(goal, [todo(1, "Done")], [], []);
-    expect(p.todos).toEqual({ done: 1, total: 1 });
-    expect(p.reminders).toEqual({ done: 0, total: 0 });
-  });
-
-  it("returns an empty result when nothing is linked", () => {
-    const p = progressForGoal(makeGoal({}), [todo(1, "Done")], [], []);
-    expect(p.isEmpty).toBe(true);
   });
 });

@@ -1,130 +1,162 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useGoalStore } from "./goalStore";
 
-// Mock auth so headers don't depend on real storage.
+// Mock auth and the time zone report so requests are only the ones under test.
 vi.mock("@/lib/authHelpers", () => ({ getAuthToken: () => "test-token" }));
+vi.mock("@/lib/timezoneSync", () => ({ ensureTimezoneSynced: async () => {} }));
 
 const apiGoal = (over: Record<string, unknown> = {}) => ({
   id: 1,
   title: "Ship v1",
   description: "desc",
+  why: "Users are waiting",
+  color: "#60a5fa",
   targetDate: "2026-07-31",
   status: "active",
+  position: 0,
+  isGeneral: false,
+  taskCount: 4,
+  doneCount: 1,
   todoIds: [1, 2],
-  habitIds: [5, "uuid-9"],
+  habitIds: [5],
   reminderIds: [3],
   userId: 1,
   ...over,
 });
 
-const mockFetchOnce = (body: unknown, ok = true) => {
-  const fetchMock = vi.fn().mockResolvedValue({
-    ok,
-    json: async () => body,
-  });
+const response = (body: unknown, ok = true, status = ok ? 200 : 400) => ({
+  ok,
+  status,
+  text: async () => JSON.stringify(body),
+});
+
+const mockFetch = (...bodies: Array<{ body: unknown; ok?: boolean; status?: number }>) => {
+  const fetchMock = vi.fn();
+  for (const b of bodies) fetchMock.mockResolvedValueOnce(response(b.body, b.ok ?? true, b.status));
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 };
+const bodyOf = (fetchMock: ReturnType<typeof vi.fn>, call = 0) =>
+  JSON.parse(fetchMock.mock.calls[call][1].body);
 
 const reset = () =>
-  useGoalStore.setState({
-    goals: [],
-    isLoading: false,
-    hasInitialized: false,
-  });
+  useGoalStore.setState({ goals: [], isLoading: false, hasInitialized: false, error: null });
 
 beforeEach(reset);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("goalStore.fetchGoals", () => {
   it("maps API goals into the store", async () => {
-    mockFetchOnce([apiGoal()]);
+    mockFetch({ body: [apiGoal(), apiGoal({ id: 2, title: "General", isGeneral: true })] });
     await useGoalStore.getState().fetchGoals();
 
     const goals = useGoalStore.getState().goals;
-    expect(goals).toHaveLength(1);
-    expect(goals[0].title).toBe("Ship v1");
-    expect(goals[0].todoIds).toEqual([1, 2]);
-    expect(goals[0].habitIds).toEqual([5, "uuid-9"]);
+    expect(goals).toHaveLength(2);
+    expect(goals[0]).toMatchObject({
+      title: "Ship v1",
+      why: "Users are waiting",
+      color: "#60a5fa",
+      isGeneral: false,
+      taskCount: 4,
+      doneCount: 1,
+    });
+    expect(goals[1].isGeneral).toBe(true);
     expect(useGoalStore.getState().hasInitialized).toBe(true);
   });
 
   it("parses targetDate as a LOCAL date (no UTC off-by-one)", async () => {
-    mockFetchOnce([apiGoal({ targetDate: "2026-07-31" })]);
+    mockFetch({ body: [apiGoal({ targetDate: "2026-07-31" })] });
     await useGoalStore.getState().fetchGoals();
 
     const d = useGoalStore.getState().goals[0].targetDate!;
-    // Must be July 31 in local time regardless of the runner's timezone.
-    expect(d.getFullYear()).toBe(2026);
-    expect(d.getMonth()).toBe(6); // 0-based → July
-    expect(d.getDate()).toBe(31);
+    expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 6, 31]);
   });
 
-  it("keeps a null targetDate null", async () => {
-    mockFetchOnce([apiGoal({ targetDate: null })]);
+  it("keeps the loaded goals and reports an error when a reload fails", async () => {
+    useGoalStore.setState({ goals: [apiGoal() as never] });
+    mockFetch({ body: { error: "boom" }, ok: false, status: 500 });
     await useGoalStore.getState().fetchGoals();
-    expect(useGoalStore.getState().goals[0].targetDate).toBeNull();
-  });
-
-  it("falls back to an empty list on a failed request", async () => {
-    mockFetchOnce({ error: "boom" }, false);
-    await useGoalStore.getState().fetchGoals();
-    expect(useGoalStore.getState().goals).toEqual([]);
-    expect(useGoalStore.getState().hasInitialized).toBe(true);
+    expect(useGoalStore.getState().goals).toHaveLength(1);
+    expect(useGoalStore.getState().error).toMatch(/couldn't load/i);
   });
 });
 
 describe("goalStore.addGoal", () => {
-  it("appends the created goal and serializes the date as YYYY-MM-DD", async () => {
-    const fetchMock = mockFetchOnce(apiGoal());
-    await useGoalStore.getState().addGoal({
+  it("appends and returns the created goal, sending the date as YYYY-MM-DD", async () => {
+    const fetchMock = mockFetch({ body: apiGoal() });
+    const created = await useGoalStore.getState().addGoal({
       title: "Ship v1",
+      why: "Users are waiting",
       targetDate: new Date(2026, 6, 31), // local July 31
-      todoIds: [1, 2],
     });
 
+    expect(created.id).toBe(1);
     expect(useGoalStore.getState().goals).toHaveLength(1);
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.targetDate).toBe("2026-07-31"); // local parts, not UTC-shifted
+    expect(bodyOf(fetchMock)).toEqual({
+      title: "Ship v1",
+      why: "Users are waiting",
+      targetDate: "2026-07-31",
+    });
+  });
+
+  it("throws the server's message", async () => {
+    mockFetch({ body: { error: "title is required" }, ok: false });
+    await expect(useGoalStore.getState().addGoal({ title: "" })).rejects.toThrow(
+      "title is required",
+    );
   });
 });
 
 describe("goalStore.updateGoal / deleteGoal", () => {
   it("replaces the updated goal in place", async () => {
     useGoalStore.setState({ goals: [apiGoal() as never] });
-    mockFetchOnce(apiGoal({ title: "Renamed", status: "completed" }));
+    mockFetch({ body: apiGoal({ title: "Renamed", status: "completed" }) });
 
     await useGoalStore.getState().updateGoal(1, { title: "Renamed" });
-    const g = useGoalStore.getState().goals[0];
-    expect(g.title).toBe("Renamed");
-    expect(g.status).toBe("completed");
+    expect(useGoalStore.getState().goals[0]).toMatchObject({
+      title: "Renamed",
+      status: "completed",
+    });
   });
 
-  it("EDGE: a partial update without targetDate sends null (would clear the date on prod)", async () => {
-    const fetchMock = mockFetchOnce(apiGoal());
-    // Caller omits targetDate — toBody still emits `targetDate: null`, which
-    // the prod backend treats as "set to null". Callers must pass the full
-    // goal for status-only changes (the archive action does).
-    await useGoalStore.getState().updateGoal(1, { title: "x", status: "archived" });
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.targetDate).toBeNull();
+  it("sends only the fields being changed", async () => {
+    const fetchMock = mockFetch({ body: apiGoal() });
+    await useGoalStore.getState().updateGoal(1, { status: "archived" });
+    expect(bodyOf(fetchMock)).toEqual({ status: "archived" });
   });
 
-  it("removes a goal on delete", async () => {
+  it("can clear the target date on purpose", async () => {
+    const fetchMock = mockFetch({ body: apiGoal({ targetDate: null }) });
+    await useGoalStore.getState().updateGoal(1, { targetDate: null });
+    expect(bodyOf(fetchMock)).toEqual({ targetDate: null });
+  });
+
+  it("deleting with tasks removes the goal locally", async () => {
     useGoalStore.setState({ goals: [apiGoal() as never, apiGoal({ id: 2 }) as never] });
-    mockFetchOnce({ message: "Deleted" });
+    const fetchMock = mockFetch({ body: { message: "Deleted" } });
+
+    await useGoalStore.getState().deleteGoal(1, { withTasks: true });
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/goal\/1\?withTasks=true$/);
+    expect(useGoalStore.getState().goals.map((g) => g.id)).toEqual([2]);
+  });
+
+  it("deleting a goal but keeping its tasks reloads the list (General changed)", async () => {
+    useGoalStore.setState({ goals: [apiGoal() as never] });
+    const fetchMock = mockFetch(
+      { body: { message: "Deleted" } },
+      { body: [apiGoal({ id: 9, title: "General", isGeneral: true, taskCount: 5 })] },
+    );
 
     await useGoalStore.getState().deleteGoal(1);
-    const goals = useGoalStore.getState().goals;
-    expect(goals).toHaveLength(1);
-    expect(goals[0].id).toBe(2);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/goal\/1$/);
+    expect(useGoalStore.getState().goals).toMatchObject([{ id: 9, taskCount: 5 }]);
   });
 
   it("keeps state intact and rethrows when delete fails", async () => {
     useGoalStore.setState({ goals: [apiGoal() as never] });
-    mockFetchOnce({ error: "no" }, false);
+    mockFetch({ body: { error: "no" }, ok: false, status: 409 });
 
-    await expect(useGoalStore.getState().deleteGoal(1)).rejects.toThrow();
-    expect(useGoalStore.getState().goals).toHaveLength(1); // unchanged
+    await expect(useGoalStore.getState().deleteGoal(1)).rejects.toThrow("no");
+    expect(useGoalStore.getState().goals).toHaveLength(1);
   });
 });

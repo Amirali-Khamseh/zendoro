@@ -37,7 +37,7 @@ export const Route = createFileRoute("/")({
   component: LandingPage,
   beforeLoad: async () => {
     if (isAuthenticated()) {
-      throw redirect({ to: "/dashboard" });
+      throw redirect({ to: "/goals" });
     }
   },
 });
