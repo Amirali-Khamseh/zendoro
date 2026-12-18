@@ -10,15 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
-import { Route as TodoRouteImport } from './routes/todo'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as ReminderRouteImport } from './routes/reminder'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as HabitTrackerRouteImport } from './routes/habit-tracker'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
-import { Route as FocusRouteImport } from './routes/focus'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DailyActivityRouteImport } from './routes/daily-activity'
 import { Route as AgentRouteImport } from './routes/agent'
@@ -26,15 +22,11 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as GoalsIndexRouteImport } from './routes/goals/index'
 import { Route as GoalsNewRouteImport } from './routes/goals/new'
 import { Route as GoalsGoalIdRouteImport } from './routes/goals/$goalId'
+import { Route as GoalsGoalIdTasksTaskIdFocusRouteImport } from './routes/goals/$goalId_.tasks.$taskId.focus'
 
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
   path: '/verify-email',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TodoRoute = TodoRouteImport.update({
-  id: '/todo',
-  path: '/todo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -47,11 +39,6 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ReminderRoute = ReminderRouteImport.update({
-  id: '/reminder',
-  path: '/reminder',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -62,19 +49,9 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const HabitTrackerRoute = HabitTrackerRouteImport.update({
-  id: '/habit-tracker',
-  path: '/habit-tracker',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FocusRoute = FocusRouteImport.update({
-  id: '/focus',
-  path: '/focus',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -112,44 +89,44 @@ const GoalsGoalIdRoute = GoalsGoalIdRouteImport.update({
   path: '/goals/$goalId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GoalsGoalIdTasksTaskIdFocusRoute =
+  GoalsGoalIdTasksTaskIdFocusRouteImport.update({
+    id: '/goals/$goalId_/tasks/$taskId/focus',
+    path: '/goals/$goalId/tasks/$taskId/focus',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agent': typeof AgentRoute
   '/daily-activity': typeof DailyActivityRoute
   '/dashboard': typeof DashboardRoute
-  '/focus': typeof FocusRoute
   '/forgot-password': typeof ForgotPasswordRoute
-  '/habit-tracker': typeof HabitTrackerRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
-  '/reminder': typeof ReminderRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
-  '/todo': typeof TodoRoute
   '/verify-email': typeof VerifyEmailRoute
   '/goals/$goalId': typeof GoalsGoalIdRoute
   '/goals/new': typeof GoalsNewRoute
   '/goals': typeof GoalsIndexRoute
+  '/goals/$goalId/tasks/$taskId/focus': typeof GoalsGoalIdTasksTaskIdFocusRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agent': typeof AgentRoute
   '/daily-activity': typeof DailyActivityRoute
   '/dashboard': typeof DashboardRoute
-  '/focus': typeof FocusRoute
   '/forgot-password': typeof ForgotPasswordRoute
-  '/habit-tracker': typeof HabitTrackerRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
-  '/reminder': typeof ReminderRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
-  '/todo': typeof TodoRoute
   '/verify-email': typeof VerifyEmailRoute
   '/goals/$goalId': typeof GoalsGoalIdRoute
   '/goals/new': typeof GoalsNewRoute
   '/goals': typeof GoalsIndexRoute
+  '/goals/$goalId/tasks/$taskId/focus': typeof GoalsGoalIdTasksTaskIdFocusRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -157,19 +134,16 @@ export interface FileRoutesById {
   '/agent': typeof AgentRoute
   '/daily-activity': typeof DailyActivityRoute
   '/dashboard': typeof DashboardRoute
-  '/focus': typeof FocusRoute
   '/forgot-password': typeof ForgotPasswordRoute
-  '/habit-tracker': typeof HabitTrackerRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
-  '/reminder': typeof ReminderRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
-  '/todo': typeof TodoRoute
   '/verify-email': typeof VerifyEmailRoute
   '/goals/$goalId': typeof GoalsGoalIdRoute
   '/goals/new': typeof GoalsNewRoute
   '/goals/': typeof GoalsIndexRoute
+  '/goals/$goalId_/tasks/$taskId/focus': typeof GoalsGoalIdTasksTaskIdFocusRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -178,57 +152,48 @@ export interface FileRouteTypes {
     | '/agent'
     | '/daily-activity'
     | '/dashboard'
-    | '/focus'
     | '/forgot-password'
-    | '/habit-tracker'
     | '/login'
     | '/profile'
-    | '/reminder'
     | '/reset-password'
     | '/signup'
-    | '/todo'
     | '/verify-email'
     | '/goals/$goalId'
     | '/goals/new'
     | '/goals'
+    | '/goals/$goalId/tasks/$taskId/focus'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/agent'
     | '/daily-activity'
     | '/dashboard'
-    | '/focus'
     | '/forgot-password'
-    | '/habit-tracker'
     | '/login'
     | '/profile'
-    | '/reminder'
     | '/reset-password'
     | '/signup'
-    | '/todo'
     | '/verify-email'
     | '/goals/$goalId'
     | '/goals/new'
     | '/goals'
+    | '/goals/$goalId/tasks/$taskId/focus'
   id:
     | '__root__'
     | '/'
     | '/agent'
     | '/daily-activity'
     | '/dashboard'
-    | '/focus'
     | '/forgot-password'
-    | '/habit-tracker'
     | '/login'
     | '/profile'
-    | '/reminder'
     | '/reset-password'
     | '/signup'
-    | '/todo'
     | '/verify-email'
     | '/goals/$goalId'
     | '/goals/new'
     | '/goals/'
+    | '/goals/$goalId_/tasks/$taskId/focus'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -236,19 +201,16 @@ export interface RootRouteChildren {
   AgentRoute: typeof AgentRoute
   DailyActivityRoute: typeof DailyActivityRoute
   DashboardRoute: typeof DashboardRoute
-  FocusRoute: typeof FocusRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
-  HabitTrackerRoute: typeof HabitTrackerRoute
   LoginRoute: typeof LoginRoute
   ProfileRoute: typeof ProfileRoute
-  ReminderRoute: typeof ReminderRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
-  TodoRoute: typeof TodoRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
   GoalsGoalIdRoute: typeof GoalsGoalIdRoute
   GoalsNewRoute: typeof GoalsNewRoute
   GoalsIndexRoute: typeof GoalsIndexRoute
+  GoalsGoalIdTasksTaskIdFocusRoute: typeof GoalsGoalIdTasksTaskIdFocusRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -258,13 +220,6 @@ declare module '@tanstack/react-router' {
       path: '/verify-email'
       fullPath: '/verify-email'
       preLoaderRoute: typeof VerifyEmailRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/todo': {
-      id: '/todo'
-      path: '/todo'
-      fullPath: '/todo'
-      preLoaderRoute: typeof TodoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -281,13 +236,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/reminder': {
-      id: '/reminder'
-      path: '/reminder'
-      fullPath: '/reminder'
-      preLoaderRoute: typeof ReminderRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -302,25 +250,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/habit-tracker': {
-      id: '/habit-tracker'
-      path: '/habit-tracker'
-      fullPath: '/habit-tracker'
-      preLoaderRoute: typeof HabitTrackerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/forgot-password': {
       id: '/forgot-password'
       path: '/forgot-password'
       fullPath: '/forgot-password'
       preLoaderRoute: typeof ForgotPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/focus': {
-      id: '/focus'
-      path: '/focus'
-      fullPath: '/focus'
-      preLoaderRoute: typeof FocusRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -372,6 +306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GoalsGoalIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/goals/$goalId_/tasks/$taskId/focus': {
+      id: '/goals/$goalId_/tasks/$taskId/focus'
+      path: '/goals/$goalId/tasks/$taskId/focus'
+      fullPath: '/goals/$goalId/tasks/$taskId/focus'
+      preLoaderRoute: typeof GoalsGoalIdTasksTaskIdFocusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -380,19 +321,16 @@ const rootRouteChildren: RootRouteChildren = {
   AgentRoute: AgentRoute,
   DailyActivityRoute: DailyActivityRoute,
   DashboardRoute: DashboardRoute,
-  FocusRoute: FocusRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
-  HabitTrackerRoute: HabitTrackerRoute,
   LoginRoute: LoginRoute,
   ProfileRoute: ProfileRoute,
-  ReminderRoute: ReminderRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
-  TodoRoute: TodoRoute,
   VerifyEmailRoute: VerifyEmailRoute,
   GoalsGoalIdRoute: GoalsGoalIdRoute,
   GoalsNewRoute: GoalsNewRoute,
   GoalsIndexRoute: GoalsIndexRoute,
+  GoalsGoalIdTasksTaskIdFocusRoute: GoalsGoalIdTasksTaskIdFocusRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

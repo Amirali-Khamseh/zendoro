@@ -1,6 +1,17 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CalendarDays, Inbox, Kanban, ListTodo, Network, Pencil, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  CalendarRange,
+  Inbox,
+  Kanban,
+  ListTodo,
+  Network,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { isAuthenticated } from "@/lib/authVerification";
 import { computeGoalProgress } from "@/lib/goalProgress";
@@ -30,15 +41,27 @@ import { JourneyTimeline } from "@/componenets/Journey/JourneyTimeline";
 import { TaskList, type TaskListAction } from "@/componenets/GoalWorkspace/TaskList";
 import { TaskBoard } from "@/componenets/GoalWorkspace/TaskBoard";
 import { GoalOutline } from "@/componenets/GoalWorkspace/GoalOutline";
+import { TaskDrawer } from "@/componenets/GoalWorkspace/TaskDrawer";
+import { ThisWeek } from "@/componenets/GoalWorkspace/ThisWeek";
 
-type Tab = "tree" | "tasks" | "board";
-const TABS: Tab[] = ["tree", "tasks", "board"];
+type Tab = "tree" | "tasks" | "board" | "week";
+const TABS: Tab[] = ["tree", "tasks", "board", "week"];
+
+type WorkspaceSearch = {
+  tab?: Tab;
+  /** The task whose panel is open. */
+  task?: number;
+};
 
 export const Route = createFileRoute("/goals/$goalId")({
   component: GoalWorkspace,
-  validateSearch: (search: Record<string, unknown>): { tab?: Tab } => ({
-    tab: TABS.includes(search.tab as Tab) ? (search.tab as Tab) : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): WorkspaceSearch => {
+    const task = Number(search.task);
+    return {
+      tab: TABS.includes(search.tab as Tab) ? (search.tab as Tab) : undefined,
+      task: Number.isInteger(task) && task > 0 ? task : undefined,
+    };
+  },
   beforeLoad: async () => {
     if (!isAuthenticated()) {
       throw redirect({ to: "/login" });
@@ -201,7 +224,7 @@ function GoalWorkspace() {
   const { goalId: rawId } = Route.useParams();
   const goalId = Number(rawId);
   const validId = Number.isInteger(goalId) && goalId > 0;
-  const { tab = "tasks" } = Route.useSearch();
+  const { tab = "tasks", task: openTaskId } = Route.useSearch();
   const navigate = useNavigate();
 
   const tree = useGoalTreeStore((s) => s.trees[goalId]);
@@ -236,6 +259,29 @@ function GoalWorkspace() {
       replace: true,
     });
 
+  const openTask = (task: GoalTask) =>
+    navigate({
+      to: "/goals/$goalId",
+      params: { goalId: rawId },
+      search: (prev) => ({ ...prev, task: task.id }),
+    });
+  const closeTask = () =>
+    navigate({
+      to: "/goals/$goalId",
+      params: { goalId: rawId },
+      search: (prev) => ({ ...prev, task: undefined }),
+      replace: true,
+    });
+
+  const drawerTask = openTaskId ? tree?.tasks.find((t) => t.id === openTaskId) ?? null : null;
+
+  // A task deleted or moved away while its panel was open: close the panel.
+  useEffect(() => {
+    if (openTaskId && tree && !tree.tasks.some((t) => t.id === openTaskId)) closeTask();
+    // closeTask is rebuilt every render; the ids are what matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTaskId, tree]);
+
   const onStep = (id: JourneyStepId) => {
     if (id === "goal") setEditOpen(true);
     else if (id === "tasks") {
@@ -244,7 +290,14 @@ function GoalWorkspace() {
     } else if (id === "plan") {
       setTab("tasks");
       setListAction("highlight-unplanned");
-    } else if (id === "focus") navigate({ to: "/focus" });
+    } else if (id === "focus") {
+      // Open the task to work on next: one in progress, else the first to do.
+      const next =
+        tree?.tasks.find((t) => t.status === "In Progress") ??
+        tree?.tasks.find((t) => t.status === "TODO");
+      if (next) openTask(next);
+      else setTab("tasks");
+    }
     else setTab("tree");
   };
 
@@ -296,10 +349,13 @@ function GoalWorkspace() {
           <TabsTrigger value="board" className={tabClass}>
             <Kanban className="h-4 w-4" /> Board
           </TabsTrigger>
+          <TabsTrigger value="week" className={tabClass}>
+            <CalendarRange className="h-4 w-4" /> <span className="hidden sm:inline">This</span> week
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="tree">
-          <GoalOutline tree={tree} />
+          <GoalOutline tree={tree} onOpen={openTask} />
         </TabsContent>
         <TabsContent value="tasks">
           <TaskList
@@ -308,12 +364,18 @@ function GoalWorkspace() {
             action={listAction}
             onActionDone={() => setListAction(null)}
             onDelete={setDeletingTask}
+            onOpen={openTask}
           />
         </TabsContent>
         <TabsContent value="board">
-          <TaskBoard tasks={tree.tasks} onDelete={setDeletingTask} />
+          <TaskBoard tasks={tree.tasks} onDelete={setDeletingTask} onOpen={openTask} />
+        </TabsContent>
+        <TabsContent value="week">
+          <ThisWeek tree={tree} onOpen={openTask} />
         </TabsContent>
       </Tabs>
+
+      <TaskDrawer goal={tree} task={drawerTask} onClose={closeTask} onDelete={setDeletingTask} />
 
       <GoalFormDialog open={editOpen} onOpenChange={setEditOpen} goal={tree} />
 

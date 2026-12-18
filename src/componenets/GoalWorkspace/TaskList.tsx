@@ -42,71 +42,19 @@ interface TaskListProps {
   action?: TaskListAction | null;
   onActionDone?: () => void;
   onDelete: (task: GoalTask) => void;
-}
-
-function TaskTitle({ task }: { task: GoalTask }) {
-  const updateTask = useGoalTreeStore((s) => s.updateTask);
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(task.title);
-
-  const save = () => {
-    const title = value.trim();
-    setEditing(false);
-    if (!title || title === task.title || containsDangerousInput(title)) {
-      setValue(task.title);
-      return;
-    }
-    updateTask(task.goalId, task.id, { title });
-  };
-
-  if (editing) {
-    return (
-      <Input
-        autoFocus
-        value={value}
-        maxLength={200}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") save();
-          if (e.key === "Escape") {
-            setValue(task.title);
-            setEditing(false);
-          }
-        }}
-        className={cn(fieldClass, "h-8 text-sm")}
-        aria-label="Task title"
-      />
-    );
-  }
-
-  const closed = task.status === "Done" || task.status === "Kill";
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        setValue(task.title);
-        setEditing(true);
-      }}
-      title="Click to rename"
-      className={cn(
-        "block max-w-full truncate text-left text-sm font-medium",
-        closed ? "text-white/40 line-through" : "text-white",
-      )}
-    >
-      {task.title}
-    </button>
-  );
+  onOpen: (task: GoalTask) => void;
 }
 
 function TaskRow({
   task,
   highlight,
   onDelete,
+  onOpen,
 }: {
   task: GoalTask;
   highlight: boolean;
   onDelete: (task: GoalTask) => void;
+  onOpen: (task: GoalTask) => void;
 }) {
   const updateTask = useGoalTreeStore((s) => s.updateTask);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -114,6 +62,7 @@ function TaskRow({
   });
   const status = STATUS_META[task.status];
   const StatusIcon = status.icon;
+  const closed = task.status === "Done" || task.status === "Kill";
 
   return (
     <li
@@ -143,10 +92,22 @@ function TaskRow({
         aria-label={task.status === "Done" ? `Mark ${task.title} not done` : `Mark ${task.title} done`}
         className="border-white/30 data-[state=checked]:border-emerald-400 data-[state=checked]:bg-emerald-500"
       />
-      <div className="min-w-0 flex-1">
-        <TaskTitle task={task} />
+      <button
+        type="button"
+        onClick={() => onOpen(task)}
+        className="min-w-0 flex-1 rounded text-left"
+        aria-label={`Open ${task.title}`}
+      >
+        <span
+          className={cn(
+            "block max-w-full truncate text-sm font-medium",
+            closed ? "text-white/40 line-through" : "text-white",
+          )}
+        >
+          {task.title}
+        </span>
         <TaskBadges task={task} className="mt-0.5" />
-      </div>
+      </button>
       <span
         className={cn(
           "hidden shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium sm:flex",
@@ -162,8 +123,8 @@ function TaskRow({
   );
 }
 
-/** The goal's tasks in order: add, check off, rename, reorder by dragging. */
-export function TaskList({ goalId, tasks, action, onActionDone, onDelete }: TaskListProps) {
+/** The goal's tasks in order: add, check off, reorder by dragging, click to open one. */
+export function TaskList({ goalId, tasks, action, onActionDone, onDelete, onOpen }: TaskListProps) {
   const addTask = useGoalTreeStore((s) => s.addTask);
   const reorderTasks = useGoalTreeStore((s) => s.reorderTasks);
   const [title, setTitle] = useState("");
@@ -270,6 +231,7 @@ export function TaskList({ goalId, tasks, action, onActionDone, onDelete }: Task
                   key={task.id}
                   task={task}
                   onDelete={onDelete}
+                  onOpen={onOpen}
                   highlight={
                     highlighting &&
                     (task.status === "TODO" || task.status === "In Progress") &&

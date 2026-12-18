@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useGoalTreeStore } from "./goalTreeStore";
 import { useGoalStore } from "./goalStore";
-import { task, tree } from "@/test/goalBuilders";
+import { habit, task, todos, tree } from "@/test/goalBuilders";
 
 vi.mock("@/lib/authHelpers", () => ({ getAuthToken: () => "test-token" }));
 vi.mock("@/lib/timezoneSync", () => ({ ensureTimezoneSynced: async () => {} }));
@@ -144,5 +144,140 @@ describe("task changes", () => {
     mockFetch({ body: { error: "Task not found" }, ok: false, status: 404 });
     await store().deleteTask(1, 2);
     expect(tasksOf().map((t) => t.id)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("checklist", () => {
+  beforeEach(() => {
+    useGoalTreeStore.setState({ trees: { 1: tree([task(1, { todos: todos(1, 1, 2) })]) } });
+  });
+
+  it("shows a new item at once, then swaps in the saved one", async () => {
+    const fetchMock = mockFetch({
+      body: {
+        todo: { id: 900, taskId: 1, title: "new", done: false, position: 2 },
+        task: apiTask(1, { status: "In Progress" }),
+      },
+    });
+    const pending = store().addTodo(1, 1, "new");
+    const shown = tasksOf()[0].todos.at(-1)!;
+    expect(shown).toMatchObject({ title: "new", done: false });
+    expect(shown.id).toBeLessThan(0);
+
+    await pending;
+    expect(tasksOf()[0].todos.map((t) => t.id)).toEqual([100, 101, 900]);
+    expect(tasksOf()[0].status).toBe("In Progress");
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/task\/1\/todos$/);
+  });
+
+  it("takes the task status the server sets when the list is finished", async () => {
+    mockFetch({
+      body: {
+        todo: { id: 101, taskId: 1, title: "todo 1", done: true, position: 1 },
+        task: apiTask(1, { status: "Done", completedAt: "2026-12-18T10:00:00.000Z" }),
+      },
+    });
+    await store().updateTodo(1, 1, 101, { done: true });
+    expect(tasksOf()[0].status).toBe("Done");
+    expect(tasksOf()[0].todos.every((t) => t.done)).toBe(true);
+  });
+
+  it("rolls a failed check back", async () => {
+    mockFetch({ body: { error: "nope" }, ok: false, status: 500 });
+    await store().updateTodo(1, 1, 101, { done: true });
+    expect(tasksOf()[0].todos[1].done).toBe(false);
+    expect(store().saveError).toMatch(/undone/);
+  });
+
+  it("deletes an item", async () => {
+    mockFetch({ body: { task: apiTask(1, { status: "Done" }) } });
+    await store().deleteTodo(1, 1, 101);
+    expect(tasksOf()[0].todos.map((t) => t.id)).toEqual([100]);
+    expect(tasksOf()[0].status).toBe("Done");
+  });
+
+  it("only sends the items whose place changed", async () => {
+    useGoalTreeStore.setState({ trees: { 1: tree([task(1, { todos: todos(1, 0, 3) })]) } });
+    const fetchMock = mockFetch({ body: {} }, { body: {} });
+    await store().reorderTodos(1, 1, [100, 102, 101]);
+    expect(tasksOf()[0].todos.map((t) => t.id)).toEqual([100, 102, 101]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map((c) => c[0]).sort()).toEqual([
+      expect.stringMatching(/task-todo\/101$/),
+      expect.stringMatching(/task-todo\/102$/),
+    ]);
+  });
+});
+
+describe("habits", () => {
+  it("makes a task a habit and keeps its check-ins when the days change", async () => {
+    useGoalTreeStore.setState({ trees: { 1: tree([task(1)]) } });
+    mockFetch({ body: { id: 7, taskId: 1, name: "task 1", daysOfWeek: [0, 2, 4] } });
+    await store().setHabit(1, 1, [4, 0, 2]);
+    expect(tasksOf()[0].habit).toMatchObject({ id: 7, daysOfWeek: [0, 2, 4], checkins: [] });
+
+    useGoalTreeStore.setState({
+      trees: { 1: tree([task(1, { habit: habit(1, [0, 2, 4], ["2026-12-14"]) })]) },
+    });
+    mockFetch({ body: { id: 1, taskId: 1, name: "habit 1", daysOfWeek: [0] } });
+    await store().setHabit(1, 1, [0]);
+    expect(tasksOf()[0].habit).toMatchObject({ daysOfWeek: [0], checkins: ["2026-12-14"] });
+  });
+
+  it("checks a day off and undoes it if the server refuses", async () => {
+    useGoalTreeStore.setState({ trees: { 1: tree([task(1, { habit: habit(1, [0, 1]) })]) } });
+    const fetchMock = mockFetch({ body: { done: true } }, { body: { error: "x" }, ok: false, status: 500 });
+
+    await store().setCheckin(1, 1, "2026-12-14", true);
+    expect(tasksOf()[0].habit?.checkins).toEqual(["2026-12-14"]);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/habit\/1\/checkins\/2026-12-14$/);
+
+    await store().setCheckin(1, 1, "2026-12-14", false);
+    expect(tasksOf()[0].habit?.checkins).toEqual(["2026-12-14"]);
+    expect(store().saveError).toMatch(/check-in/);
+  });
+
+  it("stops a habit", async () => {
+    useGoalTreeStore.setState({ trees: { 1: tree([task(1, { habit: habit(1, [0]) })]) } });
+    mockFetch({ body: { message: "Habit removed" } });
+    await store().removeHabit(1, 1);
+    expect(tasksOf()[0].habit).toBeNull();
+  });
+});
+
+describe("focus sessions", () => {
+  beforeEach(() => {
+    useGoalTreeStore.setState({ trees: { 1: tree([task(1, { focus: { sessions: 2, minutes: 50 } })]) } });
+  });
+
+  it("saves a finished session on the local day and counts it toward the task", async () => {
+    const fetchMock = mockFetch({ body: { id: 1 } });
+    const endedAt = new Date(2026, 11, 18, 23, 30); // late evening, local time
+    await store().logFocusSession(1, {
+      taskId: 1,
+      modeName: "Standard",
+      plannedMinutes: 25,
+      actualMinutes: 25,
+      startedAt: new Date(2026, 11, 18, 23, 5),
+      endedAt,
+      completed: true,
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ taskId: 1, actualMinutes: 25, completed: true, date: "2026-12-18" });
+    expect(body.endedAt).toBe(endedAt.toISOString());
+    expect(tasksOf()[0].focus).toEqual({ sessions: 3, minutes: 75 });
+  });
+
+  it("saves a skipped session without counting it", async () => {
+    mockFetch({ body: { id: 2 } });
+    await store().logFocusSession(1, {
+      taskId: 1,
+      plannedMinutes: 25,
+      actualMinutes: 10,
+      startedAt: new Date(),
+      endedAt: new Date(),
+      completed: false,
+    });
+    expect(tasksOf()[0].focus).toEqual({ sessions: 2, minutes: 50 });
   });
 });
