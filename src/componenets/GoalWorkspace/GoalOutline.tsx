@@ -1,16 +1,11 @@
 import { useState } from "react";
 import { format } from "date-fns";
 import { Bell, CheckSquare, ChevronRight, Repeat, Square, Timer } from "lucide-react";
-import { REMINDER_LEAD_TIME_OPTIONS } from "@/constants/data";
 import { computeGoalProgress, taskProgress, weekDates } from "@/lib/goalProgress";
 import { cn } from "@/lib/utils";
 import type { GoalTask, GoalTree } from "@/zustand/goalTreeStore";
 import { goalColor } from "@/componenets/Goals/goalColors";
-import { STATUS_META, WEEKDAY_SHORT } from "./taskStyles";
-
-const leadTimeText = (minutes: number) =>
-  REMINDER_LEAD_TIME_OPTIONS.find((o) => o.value === minutes)?.label.replace(/^At time of reminder$/, "at the deadline") ??
-  `${minutes} minutes before`;
+import { STATUS_META, WEEKDAY_SHORT, leadTimeText } from "./taskStyles";
 
 function Leaf({ icon: Icon, children, className }: { icon: typeof Bell; children: React.ReactNode; className?: string }) {
   return (
