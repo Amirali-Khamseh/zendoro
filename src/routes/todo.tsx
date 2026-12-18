@@ -216,12 +216,13 @@ function RouteComponent() {
     fetchReminders();
   }, [fetchTodos, fetchReminders]);
 
-  if (!hasInitialized && isLoading) return <TodoSkeleton />;
-
+  // Hooks must run on every render, so the loading return comes after them.
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
   );
+
+  if (!hasInitialized && isLoading) return <TodoSkeleton />;
 
   const activeTodo = activeId
     ? todos.find((t) => String(t.id) === activeId)
