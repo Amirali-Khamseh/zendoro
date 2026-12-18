@@ -27,16 +27,21 @@ export function weekDates(today: Date): string[] {
   });
 }
 
+/** This week's scheduled days for a habit, and how many are checked off. */
+export function habitWeekCount(habit: TaskHabit, today: Date): { checked: number; scheduled: number } {
+  const week = weekDates(today);
+  const scheduled = habit.daysOfWeek.filter((d) => d >= 0 && d <= 6);
+  const checked = new Set(habit.checkins);
+  return { checked: scheduled.filter((d) => checked.has(week[d])).length, scheduled: scheduled.length };
+}
+
 /**
  * Share of this week's scheduled days that are checked off (0 to 1). A
  * habit with no scheduled days counts as on track.
  */
 export function habitWeekRatio(habit: TaskHabit, today: Date): number {
-  const week = weekDates(today);
-  const scheduled = habit.daysOfWeek.filter((d) => d >= 0 && d <= 6);
-  if (scheduled.length === 0) return 1;
-  const checked = new Set(habit.checkins);
-  return scheduled.filter((d) => checked.has(week[d])).length / scheduled.length;
+  const { checked, scheduled } = habitWeekCount(habit, today);
+  return scheduled === 0 ? 1 : checked / scheduled;
 }
 
 /**
