@@ -1,71 +1,82 @@
-import type { Todo } from "@/zustand/todoStore";
-import type { Habit } from "@/zustand/habbitStore";
-import type { Reminder } from "@/zustand/reminderStore";
-import type { Goal } from "@/zustand/goalStore";
+import type { GoalTask, GoalTree, TaskHabit } from "@/zustand/goalTreeStore";
 
 export type GoalProgress = {
-  percent: number; // 0–100, the headline number
-  todos: { done: number; total: number };
-  reminders: { done: number; total: number };
-  habits: { ratio: number; count: number }; // avg weekly ratio across habits
-  isEmpty: boolean; // no trackable items linked yet
+  percent: number; // 0 to 100, the headline number
+  tasks: { done: number; total: number; killed: number }; // total excludes killed
+  todos: { done: number; total: number }; // checklist items of live tasks
+  habits: { count: number; ratio: number }; // this week, averaged over habits
+  isEmpty: boolean; // no live tasks yet
 };
 
-/**
- * Derives a goal's progress from its linked items. Each unit (one todo, one
- * reminder, one habit) is weighted equally:
- *  - a todo counts as done when its status is "Done" ("Kill" is excluded
- *    from the denominator entirely — abandoned, not pending),
- *  - a reminder counts when completed,
- *  - a habit contributes its current-week ratio (0–1), since a habit is never
- *    truly "done" — it's recurring.
- *
- * Pass the items already filtered to this goal.
- */
-export function computeGoalProgress(
-  todos: Todo[],
-  habits: Habit[],
-  reminders: Reminder[],
-): GoalProgress {
-  const liveTodos = todos.filter((t) => t.status !== "Kill");
-  const todosDone = liveTodos.filter((t) => t.status === "Done").length;
-  const remindersDone = reminders.filter((r) => r.completed).length;
+/** A local date as YYYY-MM-DD. */
+export function localDateString(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
-  const habitRatios = habits.map(
-    (h) => h.completions.filter(Boolean).length / 7,
-  );
-  const habitScore = habitRatios.reduce((sum, r) => sum + r, 0);
-
-  const completed = todosDone + remindersDone + habitScore;
-  const total = liveTodos.length + reminders.length + habits.length;
-
-  return {
-    percent: total === 0 ? 0 : Math.round((completed / total) * 100),
-    todos: { done: todosDone, total: liveTodos.length },
-    reminders: { done: remindersDone, total: reminders.length },
-    habits: {
-      ratio: habits.length ? habitScore / habits.length : 0,
-      count: habits.length,
-    },
-    isEmpty: total === 0,
-  };
+/** Monday to Sunday of the week `today` is in, as local YYYY-MM-DD dates. */
+export function weekDates(today: Date): string[] {
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(monday);
+    day.setDate(monday.getDate() + i);
+    return localDateString(day);
+  });
 }
 
 /**
- * Resolves a goal's linked item ids against the full store collections and
- * returns its computed progress. Habit ids may be integers (prod) or UUID
- * strings (mock), so they're matched by string.
+ * Share of this week's scheduled days that are checked off (0 to 1). A
+ * habit with no scheduled days counts as on track.
  */
-export function progressForGoal(
-  goal: Goal,
-  todos: Todo[],
-  habits: Habit[],
-  reminders: Reminder[],
-): GoalProgress {
-  const habitIdSet = new Set(goal.habitIds.map(String));
-  return computeGoalProgress(
-    todos.filter((t) => goal.todoIds.includes(t.id)),
-    habits.filter((h) => habitIdSet.has(String(h.id))),
-    reminders.filter((r) => goal.reminderIds.includes(r.id)),
-  );
+export function habitWeekRatio(habit: TaskHabit, today: Date): number {
+  const week = weekDates(today);
+  const scheduled = habit.daysOfWeek.filter((d) => d >= 0 && d <= 6);
+  if (scheduled.length === 0) return 1;
+  const checked = new Set(habit.checkins);
+  return scheduled.filter((d) => checked.has(week[d])).length / scheduled.length;
+}
+
+/**
+ * How far along one task is, 0 to 1, or null for a killed task (abandoned,
+ * so it doesn't count either way):
+ *  - Done counts in full,
+ *  - a weekly habit counts this week's check-ins (it recurs, so it's never
+ *    finished for good),
+ *  - otherwise the share of its checklist that's done, and 0 without one.
+ */
+export function taskProgress(task: GoalTask, today = new Date()): number | null {
+  if (task.status === "Kill") return null;
+  if (task.status === "Done") return 1;
+  if (task.habit) return habitWeekRatio(task.habit, today);
+  if (task.todos.length === 0) return 0;
+  return task.todos.filter((t) => t.done).length / task.todos.length;
+}
+
+/** A goal's progress: the average of its live tasks. */
+export function computeGoalProgress(tree: GoalTree, today = new Date()): GoalProgress {
+  const live = tree.tasks.filter((t) => t.status !== "Kill");
+  const scores = live.map((t) => taskProgress(t, today) ?? 0);
+  const habits = live.filter((t) => t.habit);
+  const habitRatios = habits.map((t) => habitWeekRatio(t.habit!, today));
+  const todos = live.flatMap((t) => t.todos);
+
+  return {
+    percent: live.length
+      ? Math.round((scores.reduce((a, b) => a + b, 0) / live.length) * 100)
+      : 0,
+    tasks: {
+      done: live.filter((t) => t.status === "Done").length,
+      total: live.length,
+      killed: tree.tasks.length - live.length,
+    },
+    todos: { done: todos.filter((t) => t.done).length, total: todos.length },
+    habits: {
+      count: habits.length,
+      ratio: habits.length ? habitRatios.reduce((a, b) => a + b, 0) / habits.length : 0,
+    },
+    isEmpty: live.length === 0,
+  };
 }
