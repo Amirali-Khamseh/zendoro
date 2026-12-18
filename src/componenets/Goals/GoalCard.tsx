@@ -5,7 +5,6 @@ import { dueLabel, dueToneClass } from "@/lib/dueLabel";
 import { cn } from "@/lib/utils";
 import type { Goal } from "@/zustand/goalStore";
 import { GoalRing } from "./GoalRing";
-import { goalColor } from "./goalColors";
 import { useGoalOverview } from "./useGoalOverview";
 
 interface GoalCardProps {
@@ -16,7 +15,6 @@ interface GoalCardProps {
 
 export function GoalCard({ goal, onArchiveToggle, onDelete }: GoalCardProps) {
   const overview = useGoalOverview(goal);
-  const color = goalColor(goal);
   const archived = goal.status === "archived";
   const completed = goal.status === "completed";
   const due = goal.targetDate ? dueLabel(goal.targetDate, new Date(), completed) : null;
@@ -32,12 +30,10 @@ export function GoalCard({ goal, onArchiveToggle, onDelete }: GoalCardProps) {
       to="/goals/$goalId"
       params={{ goalId: String(goal.id) }}
       className={cn(
-        "group relative flex gap-4 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-4 pl-5 backdrop-blur-sm transition-colors hover:border-white/20 hover:bg-white/[0.08]",
+        "group relative flex gap-4 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm transition-colors hover:border-white/20 hover:bg-white/[0.08]",
         archived && "opacity-60",
       )}
     >
-      <span className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: color }} aria-hidden />
-
       <GoalRing percent={overview.percent} size={56} stroke={6} />
 
       <div className="min-w-0 flex-1">
