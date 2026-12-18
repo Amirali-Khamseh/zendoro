@@ -49,3 +49,7 @@ export const PRIORITY_META: Record<TaskPriority, { label: string; dot: string }>
 
 /** Weekday initials, Monday first, matching habit `daysOfWeek` indexes. */
 export const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** Dark styling for Select menus inside the workspace (the default popover is light). */
+export const selectContentClass = "border-white/10 bg-[#0b1324] text-white";
+export const selectItemClass = "text-white/85 focus:bg-white/10 focus:text-white";

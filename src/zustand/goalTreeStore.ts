@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { ApiError, apiFetch, errorMessage } from "@/lib/api";
+import { localDateString } from "@/lib/goalProgress";
 import { ensureTimezoneSynced } from "@/lib/timezoneSync";
 import {
   goalFieldsFromApi,
@@ -87,6 +88,11 @@ type ApiTask = ApiTaskRow & {
 
 type ApiTree = ApiGoalFields & { tasks: ApiTask[] };
 
+type ApiTodo = { id: number; taskId: number; title: string; done: boolean; position?: number };
+/** Checklist changes answer with the task too: finishing the list can complete it. */
+type ApiTodoResponse = { todo: ApiTodo; task: ApiTaskRow };
+type ApiHabitRow = { id: number; taskId: number; name: string; daysOfWeek: number[] };
+
 const toDate = (value: string | null | undefined) => (value ? new Date(value) : null);
 
 const rowFields = (t: ApiTaskRow) => ({
@@ -147,6 +153,31 @@ const taskBody = (input: NewTaskInput | TaskPatch) => {
 const sortTasks = (tasks: GoalTask[]) =>
   [...tasks].sort((a, b) => a.position - b.position || a.id - b.id);
 
+const todoFromApi = (t: ApiTodo): TaskTodo => ({
+  id: Number(t.id),
+  taskId: Number(t.taskId),
+  title: t.title,
+  done: Boolean(t.done),
+  position: t.position ?? 0,
+});
+
+const sortTodos = (todos: TaskTodo[]) =>
+  [...todos].sort((a, b) => a.position - b.position || a.id - b.id);
+
+export type FocusSessionInput = {
+  taskId?: number | null;
+  modeName?: string | null;
+  plannedMinutes: number;
+  actualMinutes: number;
+  startedAt: Date;
+  endedAt: Date;
+  completed: boolean;
+};
+
+let tempIds = 0;
+/** Ids for items shown before the server has answered; never sent to it. */
+const tempId = () => --tempIds;
+
 type TreeStore = {
   trees: Record<number, GoalTree>;
   loading: Record<number, boolean>;
@@ -167,6 +198,25 @@ type TreeStore = {
   reorderTasks: (goalId: number, taskIds: number[]) => Promise<void>;
   /** Files a task under another goal. */
   moveTask: (fromGoalId: number, taskId: number, toGoalId: number) => Promise<void>;
+
+  addTodo: (goalId: number, taskId: number, title: string) => Promise<void>;
+  updateTodo: (
+    goalId: number,
+    taskId: number,
+    todoId: number,
+    patch: { title?: string; done?: boolean },
+  ) => Promise<void>;
+  deleteTodo: (goalId: number, taskId: number, todoId: number) => Promise<void>;
+  reorderTodos: (goalId: number, taskId: number, todoIds: number[]) => Promise<void>;
+
+  /** Makes the task a weekly habit on these days (0 = Monday), or changes the days. */
+  setHabit: (goalId: number, taskId: number, daysOfWeek: number[]) => Promise<void>;
+  removeHabit: (goalId: number, taskId: number) => Promise<void>;
+  /** Checks a habit day off (or undoes it). `date` is a local YYYY-MM-DD. */
+  setCheckin: (goalId: number, taskId: number, date: string, done: boolean) => Promise<void>;
+
+  /** Saves a finished or stopped Pomodoro; completed ones count toward the task. */
+  logFocusSession: (goalId: number | null, input: FocusSessionInput) => Promise<void>;
   clearSaveError: () => void;
   clear: () => void;
 };
@@ -184,6 +234,36 @@ export const useGoalTreeStore = create<TreeStore>()((set, get) => {
   const setTasks = (goalId: number, update: (tasks: GoalTask[]) => GoalTask[]) => {
     const tree = get().trees[goalId];
     if (tree) setTree(goalId, { ...tree, tasks: update(tree.tasks) });
+  };
+
+  const patchTask = (goalId: number, taskId: number, update: (task: GoalTask) => GoalTask) =>
+    setTasks(goalId, (tasks) => tasks.map((t) => (t.id === taskId ? update(t) : t)));
+
+  const findTask = (goalId: number, taskId: number) =>
+    get().trees[goalId]?.tasks.find((t) => t.id === taskId);
+
+  /**
+   * Applies a change at once and sends it; if the server says no, puts the
+   * task back as it was and shows `failure`.
+   */
+  const optimistic = async <T,>(
+    goalId: number,
+    taskId: number,
+    update: (task: GoalTask) => GoalTask,
+    send: () => Promise<T>,
+    settle: (task: GoalTask, result: T) => GoalTask,
+    failure: string,
+  ) => {
+    const before = findTask(goalId, taskId);
+    if (!before) return;
+    patchTask(goalId, taskId, update);
+    try {
+      const result = await send();
+      patchTask(goalId, taskId, (t) => settle(t, result));
+    } catch (e) {
+      patchTask(goalId, taskId, () => before);
+      set({ saveError: errorMessage(e, failure) });
+    }
   };
 
   return {
@@ -333,6 +413,167 @@ export const useGoalTreeStore = create<TreeStore>()((set, get) => {
             doneCount: target.doneCount + (moving.status === "Done" ? 1 : 0),
           });
         }
+      }
+    },
+
+    addTodo: async (goalId, taskId, title) => {
+      const task = findTask(goalId, taskId);
+      if (!task) return;
+      const id = tempId();
+      const position = Math.max(-1, ...task.todos.map((t) => t.position)) + 1;
+      await optimistic(
+        goalId,
+        taskId,
+        (t) => ({ ...t, todos: [...t.todos, { id, taskId, title, done: false, position }] }),
+        () => apiFetch<ApiTodoResponse>(`/task/${taskId}/todos`, { method: "POST", body: { title } }),
+        (t, res) => ({
+          ...t,
+          ...rowFields(res.task),
+          todos: t.todos.map((todo) => (todo.id === id ? todoFromApi(res.todo) : todo)),
+        }),
+        "Couldn't add that item. Try again.",
+      );
+    },
+
+    updateTodo: async (goalId, taskId, todoId, patch) => {
+      if (todoId < 0) return; // not saved yet
+      await optimistic(
+        goalId,
+        taskId,
+        (t) => ({ ...t, todos: t.todos.map((todo) => (todo.id === todoId ? { ...todo, ...patch } : todo)) }),
+        () => apiFetch<ApiTodoResponse>(`/task-todo/${todoId}`, { method: "PUT", body: patch }),
+        (t, res) => ({
+          ...t,
+          ...rowFields(res.task),
+          todos: t.todos.map((todo) => (todo.id === todoId ? todoFromApi(res.todo) : todo)),
+        }),
+        "Couldn't save that item, so it was undone.",
+      );
+    },
+
+    deleteTodo: async (goalId, taskId, todoId) => {
+      if (todoId < 0) return;
+      await optimistic(
+        goalId,
+        taskId,
+        (t) => ({ ...t, todos: t.todos.filter((todo) => todo.id !== todoId) }),
+        () => apiFetch<{ task: ApiTaskRow }>(`/task-todo/${todoId}`, { method: "DELETE" }),
+        (t, res) => ({ ...t, ...rowFields(res.task) }),
+        "Couldn't delete that item. Try again.",
+      );
+    },
+
+    reorderTodos: async (goalId, taskId, todoIds) => {
+      const task = findTask(goalId, taskId);
+      if (!task || todoIds.some((id) => id < 0)) return;
+      const moved = todoIds.filter(
+        (id, position) => task.todos.find((t) => t.id === id)?.position !== position,
+      );
+      if (moved.length === 0) return;
+      const index = new Map(todoIds.map((id, i) => [id, i]));
+      await optimistic(
+        goalId,
+        taskId,
+        (t) => ({
+          ...t,
+          todos: sortTodos(t.todos.map((todo) => ({ ...todo, position: index.get(todo.id) ?? todo.position }))),
+        }),
+        () =>
+          Promise.all(
+            moved.map((id) =>
+              apiFetch(`/task-todo/${id}`, { method: "PUT", body: { position: index.get(id) } }),
+            ),
+          ),
+        (t) => t,
+        "Couldn't save the new order, so it was undone.",
+      );
+    },
+
+    setHabit: async (goalId, taskId, daysOfWeek) => {
+      const days = [...new Set(daysOfWeek)].sort((a, b) => a - b);
+      await optimistic(
+        goalId,
+        taskId,
+        (t) => ({
+          ...t,
+          habit: t.habit
+            ? { ...t.habit, daysOfWeek: days }
+            : { id: tempId(), taskId, name: t.title, daysOfWeek: days, checkins: [] },
+        }),
+        () =>
+          apiFetch<ApiHabitRow>(`/task/${taskId}/habit`, { method: "PUT", body: { daysOfWeek: days } }),
+        (t, row) => ({
+          ...t,
+          habit: {
+            id: Number(row.id),
+            taskId,
+            name: row.name,
+            daysOfWeek: row.daysOfWeek ?? days,
+            checkins: t.habit?.checkins ?? [],
+          },
+        }),
+        "Couldn't save the habit, so it was undone.",
+      );
+    },
+
+    removeHabit: async (goalId, taskId) => {
+      const habit = findTask(goalId, taskId)?.habit;
+      if (!habit || habit.id < 0) return;
+      await optimistic(
+        goalId,
+        taskId,
+        (t) => ({ ...t, habit: null }),
+        () => apiFetch(`/task/${taskId}/habit`, { method: "DELETE" }),
+        (t) => t,
+        "Couldn't stop the habit. Try again.",
+      );
+    },
+
+    setCheckin: async (goalId, taskId, date, done) => {
+      const habit = findTask(goalId, taskId)?.habit;
+      if (!habit || habit.id < 0) return;
+      await optimistic(
+        goalId,
+        taskId,
+        (t) =>
+          t.habit
+            ? {
+                ...t,
+                habit: {
+                  ...t.habit,
+                  checkins: done
+                    ? [...new Set([...t.habit.checkins, date])]
+                    : t.habit.checkins.filter((d) => d !== date),
+                },
+              }
+            : t,
+        () => apiFetch(`/habit/${habit.id}/checkins/${date}`, { method: done ? "PUT" : "DELETE" }),
+        (t) => t,
+        "Couldn't save that check-in, so it was undone.",
+      );
+    },
+
+    logFocusSession: async (goalId, input) => {
+      try {
+        await apiFetch("/focus-session", {
+          method: "POST",
+          body: {
+            ...input,
+            startedAt: input.startedAt.toISOString(),
+            endedAt: input.endedAt.toISOString(),
+            // The day's focus count goes on the user's own calendar day.
+            date: localDateString(input.endedAt),
+          },
+        });
+      } catch (e) {
+        set({ saveError: errorMessage(e, "Couldn't save that focus session.") });
+        return;
+      }
+      if (input.completed && goalId != null && input.taskId != null) {
+        patchTask(goalId, input.taskId, (t) => ({
+          ...t,
+          focus: { sessions: t.focus.sessions + 1, minutes: t.focus.minutes + input.actualMinutes },
+        }));
       }
     },
 
