@@ -640,6 +640,13 @@ app.get("/focus-session", auth, route(async (req, res) => {
 
 // ── User ──────────────────────────────────────────────────────────────────────
 
+app.get("/user/me", auth, route(async (req, res) => {
+  const [user] = await rows("SELECT id, name, email FROM users WHERE id = $1", [req.userId]);
+  if (!user) throw new HttpError(404, "User not found");
+  // The mock has no avatar uploads.
+  res.json({ ...user, avatarUrl: null });
+}));
+
 app.put("/user/timezone", auth, route(async (req, res) => {
   const tz = req.body?.timezone;
   try {
