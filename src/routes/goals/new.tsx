@@ -47,6 +47,7 @@ function NewGoalPage() {
         <GoalForm
           submitLabel="Create goal"
           examples={EXAMPLES}
+          assist
           onCancel={() => navigate({ to: "/goals" })}
           onSubmit={async (input) => {
             const goal = await addGoal(input);

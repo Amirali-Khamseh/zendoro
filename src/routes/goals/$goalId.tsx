@@ -44,6 +44,9 @@ import { TaskBoard } from "@/componenets/GoalWorkspace/TaskBoard";
 import { GoalOutline } from "@/componenets/GoalWorkspace/GoalOutline";
 import { TaskDrawer } from "@/componenets/GoalWorkspace/TaskDrawer";
 import { ThisWeek } from "@/componenets/GoalWorkspace/ThisWeek";
+import { BreakdownAssist } from "@/componenets/Assistant/StepAssists";
+import { AssistantPanel } from "@/componenets/Assistant/AssistantPanel";
+import { AssistButton } from "@/componenets/Assistant/AssistParts";
 
 // The canvas library is large and phones don't use it: load it with the tab.
 const GoalTreeCanvas = lazy(() =>
@@ -244,6 +247,7 @@ function GoalWorkspace() {
   const [deletingGoal, setDeletingGoal] = useState(false);
   const [deletingTask, setDeletingTask] = useState<GoalTask | null>(null);
   const [listAction, setListAction] = useState<TaskListAction | null>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   // The canvas needs room; phones get the same tree as an outline.
   const wide = useMediaQuery("(min-width: 768px)");
 
@@ -355,20 +359,25 @@ function GoalWorkspace() {
       <SaveErrorNotice />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsList className="mb-2 h-10 border border-white/10 bg-white/5">
-          <TabsTrigger value="tree" className={tabClass}>
-            <Network className="h-4 w-4" /> Tree
-          </TabsTrigger>
-          <TabsTrigger value="tasks" className={tabClass}>
-            <ListTodo className="h-4 w-4" /> Tasks
-          </TabsTrigger>
-          <TabsTrigger value="board" className={tabClass}>
-            <Kanban className="h-4 w-4" /> Board
-          </TabsTrigger>
-          <TabsTrigger value="week" className={tabClass}>
-            <CalendarRange className="h-4 w-4" /> <span className="hidden sm:inline">This</span> week
-          </TabsTrigger>
-        </TabsList>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <TabsList className="h-10 border border-white/10 bg-white/5">
+            <TabsTrigger value="tree" className={tabClass}>
+              <Network className="h-4 w-4" /> Tree
+            </TabsTrigger>
+            <TabsTrigger value="tasks" className={tabClass}>
+              <ListTodo className="h-4 w-4" /> Tasks
+            </TabsTrigger>
+            <TabsTrigger value="board" className={tabClass}>
+              <Kanban className="h-4 w-4" /> Board
+            </TabsTrigger>
+            <TabsTrigger value="week" className={tabClass}>
+              <CalendarRange className="h-4 w-4" /> <span className="hidden sm:inline">This</span> week
+            </TabsTrigger>
+          </TabsList>
+          <AssistButton onClick={() => setAssistantOpen(true)} className="h-10">
+            Assistant
+          </AssistButton>
+        </div>
 
         <TabsContent value="tree">
           {wide ? (
@@ -393,7 +402,13 @@ function GoalWorkspace() {
             onActionDone={() => setListAction(null)}
             onDelete={setDeletingTask}
             onOpen={openTask}
+            emptyState={tree.isGeneral ? undefined : <BreakdownAssist goalId={goalId} hasTasks={false} />}
           />
+          {!tree.isGeneral && tree.tasks.length > 0 && (
+            <div className="mt-5 border-t border-white/10 pt-4">
+              <BreakdownAssist goalId={goalId} hasTasks />
+            </div>
+          )}
         </TabsContent>
         <TabsContent value="board">
           <TaskBoard tasks={tree.tasks} onDelete={setDeletingTask} onOpen={openTask} />
@@ -404,6 +419,16 @@ function GoalWorkspace() {
       </Tabs>
 
       <TaskDrawer goal={tree} task={drawerTask} onClose={closeTask} onDelete={setDeletingTask} />
+
+      <AssistantPanel
+        tree={tree}
+        open={assistantOpen}
+        onOpenChange={setAssistantOpen}
+        onOpenTask={(task) => {
+          setAssistantOpen(false);
+          openTask(task);
+        }}
+      />
 
       <GoalFormDialog open={editOpen} onOpenChange={setEditOpen} goal={tree} />
 

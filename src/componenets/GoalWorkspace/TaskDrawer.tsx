@@ -20,6 +20,7 @@ import { TaskHabit } from "./TaskHabit";
 import { TaskFocus } from "./TaskFocus";
 import { TaskMenu } from "./TaskMenu";
 import { PRIORITY_META, STATUS_META } from "./taskStyles";
+import { PlanAssist } from "@/componenets/Assistant/StepAssists";
 
 function Section({
   icon: Icon,
@@ -205,6 +206,7 @@ export function TaskDrawer({ goal, task, onClose, onDelete }: TaskDrawerProps) {
                 <div className="space-y-3 px-4 pb-4 pt-2 sm:px-5">
                   <StatusAndPriority task={task} />
                   <NotesField key={`notes-${task.id}`} task={task} />
+                  <PlanAssist key={`plan-${task.id}`} task={task} />
                 </div>
                 <Section icon={ListChecks} title="Checklist">
                   <TaskChecklist task={task} />

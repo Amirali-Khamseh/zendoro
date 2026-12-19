@@ -5,6 +5,7 @@ import { habitWeekCount, localDateString, weekDates } from "@/lib/goalProgress";
 import { cn } from "@/lib/utils";
 import type { GoalTask, GoalTree } from "@/zustand/goalTreeStore";
 import { HabitWeek } from "./HabitWeek";
+import { OrganizeAssist } from "@/componenets/Assistant/StepAssists";
 import { STATUS_META, WEEKDAY_SHORT } from "./taskStyles";
 
 const isOpen = (t: GoalTask) => t.status === "TODO" || t.status === "In Progress";
@@ -90,6 +91,8 @@ export function ThisWeek({ tree, onOpen }: { tree: GoalTree; onOpen: (task: Goal
       <p className="text-sm text-white/55">
         Week of {format(weekStart, "MMM d")} to {format(weekEnd, "MMM d")}
       </p>
+
+      <OrganizeAssist goalId={tree.id} tasks={tree.tasks} onOpen={onOpen} />
 
       <section>
         <Heading icon={Repeat} title="Habits" aside={habits.length ? "Click a day to check it off" : undefined} />

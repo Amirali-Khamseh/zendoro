@@ -26,6 +26,7 @@ export function GoalFormDialog({ open, onOpenChange, goal }: GoalFormDialogProps
             key={goal.id}
             goal={goal}
             submitLabel="Save changes"
+            assist={!goal.isGeneral}
             onCancel={() => onOpenChange(false)}
             onSubmit={async (input) => {
               const updated = await updateGoal(goal.id, input);
