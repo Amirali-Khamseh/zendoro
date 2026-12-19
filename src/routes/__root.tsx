@@ -1,7 +1,6 @@
 import { createRootRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
 // import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { TopBar } from "@/componenets/TopBar";
-import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useEffect } from "react";
 import { isAuthenticated } from "@/lib/authVerification";
 import { ensureTimezoneSynced } from "@/lib/timezoneSync";
@@ -39,8 +38,6 @@ function NotFound() {
 
 const RootLayout = () => {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-
-  useDocumentTitle("Zendoro");
 
   // Report the browser's time zone once per sign-in (a no-op after that),
   // so reminder emails and deadlines use the user's local time.

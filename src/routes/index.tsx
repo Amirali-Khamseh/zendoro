@@ -1,25 +1,22 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import type { Variants } from "motion/react";
 import {
-  AnimatePresence,
-  animate,
-  motion,
-  useInView,
-  useMotionValue,
-  type Variants,
-} from "motion/react";
-import {
-  Timer,
-  Activity,
-  Target,
-  CheckSquare,
-  Bell,
-  Trophy,
-  Bot,
-  LayoutDashboard,
-  UserCircle,
   ArrowRight,
+  Bell,
+  CalendarDays,
   Github,
+  Kanban,
+  ListChecks,
+  ListTodo,
+  Network,
+  Repeat,
+  Sparkles,
+  Target,
+  Timer,
+  Trophy,
+  UserCircle,
 } from "lucide-react";
 import { GradientButton } from "@/componenets/customUIComponenets/CustomButton";
 import { Button } from "@/components/ui/button";
@@ -32,6 +29,8 @@ import {
 } from "@/components/ui/accordion";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { isAuthenticated } from "@/lib/authVerification";
+import { JOURNEY_STEPS } from "@/lib/journey";
+import type { JourneyStepId } from "@/lib/journey";
 
 export const Route = createFileRoute("/")({
   component: LandingPage,
@@ -44,157 +43,176 @@ export const Route = createFileRoute("/")({
 
 const features = [
   {
-    icon: LayoutDashboard,
-    title: "Unified Dashboard",
+    icon: Trophy,
+    title: "Goals first",
+    accent: "text-yellow-400",
+    description:
+      "Every plan starts with a goal: what you want, why it matters and when. Each goal shows its progress and the next step to take.",
+  },
+  {
+    icon: Network,
+    title: "Goal tree",
     accent: "text-sky-400",
     description:
-      "One overview of focus sessions, tasks, reminders, and habit completion, updated in real time.",
+      "See the whole goal at once: the goal on top, its tasks below, and each task's checklist, deadline, habit and focus underneath.",
   },
   {
-    icon: Timer,
-    title: "Focus Timer",
-    accent: "text-sky-400",
-    description:
-      "A Pomodoro-style timer with Standard, Extended, and Long run modes, each with fully adjustable focus and break durations.",
-  },
-  {
-    icon: Activity,
-    title: "Daily Activity",
-    accent: "text-orange-400",
-    description:
-      "Log steps, heart rate, workouts, distance, calories, and sleep, plus any custom metric you want to track.",
-  },
-  {
-    icon: Target,
-    title: "Habit Tracker",
-    accent: "text-fuchsia-400",
-    description:
-      "Build habits and check them off across a Monday-to-Sunday grid, with an automatically calculated completion rate.",
-  },
-  {
-    icon: CheckSquare,
-    title: "Task Board",
+    icon: Kanban,
+    title: "List and board",
     accent: "text-emerald-400",
     description:
-      "A drag-and-drop Kanban board with TODO, In Progress, Done, and Kill columns for every task.",
+      "Add and order tasks in a list, or drag them across To do, In progress, Done and Dropped.",
+  },
+  {
+    icon: ListChecks,
+    title: "Checklists",
+    accent: "text-emerald-400",
+    description:
+      "Break a task into small steps. Checking off the last one marks the task done.",
   },
   {
     icon: Bell,
-    title: "Reminders",
+    title: "Deadlines and email reminders",
     accent: "text-amber-400",
     description:
-      "Calendar-based reminders with priorities and due dates that can link to a task and auto-complete it.",
+      "Give a task a date and time, and get an email when it's due or up to two days before.",
   },
   {
-    icon: Trophy,
-    title: "Goals",
-    accent: "text-yellow-400",
+    icon: Repeat,
+    title: "Weekly habits",
+    accent: "text-fuchsia-400",
     description:
-      "Tie tasks, habits, and reminders to a single goal and watch overall progress calculate itself.",
+      "Make a task repeat on the days you choose and check them off week by week. Habits count toward the goal.",
   },
   {
-    icon: Bot,
-    title: "AI Assistant",
+    icon: Timer,
+    title: "Focus timer",
+    accent: "text-sky-400",
+    description:
+      "Pomodoro sessions for one task, in Standard, Extended or Long run mode. Finished sessions count toward the task.",
+  },
+  {
+    icon: Sparkles,
+    title: "AI assistant",
     accent: "text-violet-400",
     description:
-      "An agentic assistant that can look up your real tasks, habits, and reminders, and take action on them for you.",
+      "Sharpen a goal, break it into tasks, plan a task or organize your week. It suggests, and you choose what gets saved.",
   },
   {
     icon: UserCircle,
-    title: "Profile & Account",
+    title: "Your account",
     accent: "text-rose-400",
     description:
-      "Manage your profile picture and account details, with full control to delete your data at any time.",
+      "Change your photo and details, and delete your account and all of its data whenever you like.",
   },
 ];
 
-const showcaseItems = [
+type ShowcaseItem = {
+  icon: typeof Trophy;
+  title: string;
+  description: string;
+  image: string;
+  alt: string;
+  step?: JourneyStepId; // the journey step this screen belongs to
+};
+
+const showcaseItems: ShowcaseItem[] = [
   {
-    icon: LayoutDashboard,
-    title: "Dashboard",
-    description:
-      "Focus sessions, tasks, reminders, and habit completion, plus a goal-in-focus card and charts, all on one screen.",
-    image: "/images/landing/dashboard.png",
-    alt: "Zendoro dashboard showing stat cards, a goal card, charts, and an upcoming task list",
-  },
-  {
-    icon: Timer,
-    title: "Focus Timer",
-    description:
-      "Standard, Extended, or Long run mode, with fully adjustable focus and break durations. Every session rolls up into your dashboard.",
-    image: "/images/landing/focus.png",
-    alt: "Zendoro Focus Time page with a Long run timer and session counter",
+    icon: Trophy,
+    title: "Your goals",
+    description: "Every goal with its progress ring and the next step to take.",
+    image: "/images/landing/goals.jpg",
+    alt: "Zendoro goals page with three goal cards, each showing a progress ring, a due date, tasks done and the next step",
   },
   {
     icon: Target,
-    title: "Habit Tracker",
+    title: "Choose your goal",
+    step: "goal",
     description:
-      "Check habits off across a Monday-to-Sunday grid, with a completion rate calculated automatically for each one.",
-    image: "/images/landing/habits.png",
-    alt: "Zendoro Habit Tracker page with a weekly completion grid for five habits",
+      "Say what you want and why. The assistant can suggest a sharper title, a finish line and a date.",
+    image: "/images/landing/goal-new.jpg",
+    alt: "New goal form with the assistant's suggestions for the title, the reason, what done looks like and a target date",
   },
   {
-    icon: CheckSquare,
-    title: "Task Board",
+    icon: ListTodo,
+    title: "Break it into tasks",
+    step: "tasks",
     description:
-      "A drag-and-drop Kanban board with TODO, In Progress, Done, and Kill columns for every task.",
-    image: "/images/landing/todo.png",
-    alt: "Zendoro TODOs page with a four column Kanban board",
+      "Add tasks yourself or ask for suggestions, then untick or edit any of them before adding.",
+    image: "/images/landing/tasks.jpg",
+    alt: "A goal's task list with suggested tasks below it, each with a priority, a deadline or weekly days, and a Pomodoro estimate",
   },
   {
-    icon: Bell,
-    title: "Reminders",
+    icon: ListChecks,
+    title: "Plan each task",
+    step: "plan",
     description:
-      "A calendar of upcoming, completed, and overdue reminders, with priorities and due dates that can link to a task.",
-    image: "/images/landing/reminders.png",
-    alt: "Zendoro Reminder page with a monthly calendar and a reminder list",
+      "Each task gets a checklist, a deadline with an email reminder, a weekly habit and a focus estimate.",
+    image: "/images/landing/task.jpg",
+    alt: "Task panel with status, priority, a checklist and a deadline with an email reminder",
   },
   {
-    icon: Trophy,
-    title: "Goals",
+    icon: Timer,
+    title: "Focus",
+    step: "focus",
     description:
-      "Tie tasks, habits, and reminders to a single goal and watch overall progress calculate itself.",
-    image: "/images/landing/goals.png",
-    alt: "Zendoro Goals page listing goals with progress bars",
+      "A full-screen Pomodoro timer for one task, with its checklist beside it.",
+    image: "/images/landing/focus.jpg",
+    alt: "Focus mode with a 25 minute timer and the task's checklist beside it",
   },
   {
-    icon: Bot,
-    title: "AI Assistant",
+    icon: CalendarDays,
+    title: "Track your week",
+    step: "track",
     description:
-      "An agentic assistant: it can query your real tasks, habits, and reminders, and it can act on them for you, like creating a reminder or rescheduling a task, not just answer questions about them.",
-    image: "/images/landing/ai-assistant.png",
-    alt: "Zendoro AI Assistant chat answering a question about the user's tasks",
+      "This week shows the goal's habits and deadlines, and the assistant picks what to do today.",
+    image: "/images/landing/week.jpg",
+    alt: "This week tab with the assistant's list for today and a weekly habit grid",
   },
   {
-    icon: UserCircle,
-    title: "Profile & Account",
+    icon: Network,
+    title: "See the whole tree",
     description:
-      "Manage your profile picture and account details, with full control to delete your data at any time.",
-    image: "/images/landing/profile.png",
-    alt: "Zendoro Profile page with account information and a danger zone",
+      "The goal on top, its tasks below, and each task's checklist, deadline and focus underneath.",
+    image: "/images/landing/tree.jpg",
+    alt: "Goal tree with the goal at the top, five tasks below it, and one task opened into its checklist, deadline and focus cards",
+  },
+  {
+    icon: Sparkles,
+    title: "Ask the assistant",
+    description:
+      "Chat about a goal. Suggestions arrive as cards you can edit, and nothing is saved until you add them.",
+    image: "/images/landing/assistant.jpg",
+    alt: "Assistant chat suggesting four tasks for a goal, with an Add 4 tasks button",
   },
 ];
+
+const ASSISTANT_INDEX = showcaseItems.findIndex((item) => item.title === "Ask the assistant");
 
 const faqs = [
   {
     q: "What is Zendoro?",
-    a: "Zendoro (Zen + Pomodoro) is a productivity app that combines a Pomodoro-style focus timer with a habit tracker, a calendar and reminder system, a goal tracker, and an AI assistant, all under one dashboard.",
+    a: "Zendoro (Zen + Pomodoro) is a goal-first productivity app. You start with a goal, break it into tasks, plan each task with a checklist, a deadline or a weekly habit, and work on it in focused Pomodoro sessions. The goal page shows which step you're on and how far along you are.",
   },
   {
-    q: "How does the AI assistant know about my tasks and habits?",
-    a: "It's agentic. It can call functions like \"get my tasks due this week\" or \"get my habit completion this month\" to read your real data, and it can also take action on your behalf, like creating a reminder or updating a task, instead of just answering questions.",
+    q: "How does the AI assistant help?",
+    a: "It helps at each step. It can sharpen a new goal, suggest tasks for it, plan a task's checklist and deadline, or pick what to do today. You can also chat with it about a goal, and it knows that goal's tasks, deadlines and habits.",
   },
   {
-    q: "Can I link my tasks, habits, and reminders together?",
-    a: "Yes. Goals let you attach existing tasks, habits, and reminders to one target, and Zendoro calculates the overall progress percentage for you automatically.",
+    q: "Will the assistant change my data on its own?",
+    a: "No. Everything it suggests arrives as a card you can edit or untick, and nothing is saved until you add it.",
   },
   {
-    q: "What happens if I complete all the reminders linked to a task?",
-    a: "The task is automatically marked as done, so reminders and tasks stay in sync without extra clicks.",
+    q: "How is a goal's progress worked out?",
+    a: "It's the average of the goal's tasks. A done task counts in full, a habit counts this week's check-ins, and any other task counts the share of its checklist that's done. Dropped tasks don't count either way.",
+  },
+  {
+    q: "Will I get reminded about deadlines?",
+    a: "Yes. When you give a task a deadline, you choose when to be emailed: when it's due, or anywhere from 5 minutes to 2 days before.",
   },
   {
     q: "Is creating an account free?",
-    a: "Yes, signing up just requires a name, email, and password, verified with a 6-digit emailed code before your account goes live.",
+    a: "Yes. Signing up takes a name, an email and a password, and a 6-digit code sent to your email activates the account.",
   },
 ];
 
@@ -207,23 +225,6 @@ const staggerContainer: Variants = {
   hidden: {},
   visible: { transition: { staggerChildren: 0.12 } },
 };
-
-function Counter({ value }: { value: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-80px" });
-  const motionValue = useMotionValue(0);
-  const [display, setDisplay] = useState(0);
-
-  useEffect(() => motionValue.on("change", (v) => setDisplay(Math.round(v))), [motionValue]);
-
-  useEffect(() => {
-    if (!inView) return;
-    const controls = animate(motionValue, value, { duration: 1, ease: "easeOut" });
-    return controls.stop;
-  }, [inView, value, motionValue]);
-
-  return <span ref={ref}>{display}</span>;
-}
 
 function NavBar() {
   return (
@@ -267,25 +268,26 @@ function Hero() {
           variants={fadeUp}
           className="inline-flex items-center rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-medium tracking-wide text-white/70 uppercase backdrop-blur-sm"
         >
-          Focus · Habits · Goals · AI in one workspace
+          Goal · Tasks · Plan · Focus · Progress
         </motion.span>
 
         <motion.h1
           variants={fadeUp}
           className="mt-6 font-beba text-5xl leading-none text-white sm:text-6xl md:text-7xl"
         >
-          Stay focused. Build habits.
+          Start with a goal.
           <br />
-          Hit your goals.
+          Finish it one task at a time.
         </motion.h1>
 
         <motion.p
           variants={fadeUp}
           className="mx-auto mt-6 max-w-2xl text-base text-white/70 md:text-lg"
         >
-          Zendoro combines a Pomodoro focus timer, habit tracker, task board,
-          reminders, goals, and an agentic AI assistant that can act on your
-          data, all in a single calm dashboard.
+          Zendoro turns a goal into tasks you can actually finish. Plan each
+          task with a checklist, a deadline or a weekly habit, work on it in
+          Pomodoro sessions, and watch the goal fill up as a tree. An AI
+          assistant helps at every step, and nothing is saved until you say so.
         </motion.p>
 
         <motion.div
@@ -333,8 +335,8 @@ function Hero() {
             aria-hidden="true"
           />
           <img
-            src="/images/landing/dashboard.png"
-            alt="Zendoro dashboard showing focus sessions, tasks, reminders, and habit stats"
+            src="/images/landing/hero.jpg"
+            alt="A Zendoro goal page: the goal's progress ring, its five journey steps, and the goal tree with its tasks"
             className="w-full rounded-xl border border-white/10"
           />
         </div>
@@ -343,32 +345,53 @@ function Hero() {
   );
 }
 
-function StatsStrip() {
-  const stats = [
-    { label: "Core modules", value: 6 },
-    { label: "Timer modes", value: 3 },
-    { label: "Task columns", value: 4 },
-    { label: "Dashboard for everything", value: 1 },
-  ];
+/** The same five steps the app walks you through, each opening its screen in the tour. */
+function JourneyStrip({ onPick }: { onPick: (step: JourneyStepId) => void }) {
   return (
-    <section className="border-y border-white/10 bg-white/[0.02] px-4 py-10 backdrop-blur-sm md:px-6">
+    <section
+      id="how-it-works"
+      className="border-y border-white/10 bg-white/[0.02] px-4 py-16 backdrop-blur-sm md:px-6"
+    >
       <motion.div
-        className="mx-auto grid max-w-5xl grid-cols-2 gap-6 text-center md:grid-cols-4"
+        className="mx-auto max-w-6xl"
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, margin: "-80px" }}
         variants={staggerContainer}
       >
-        {stats.map((s) => (
-          <motion.div key={s.label} variants={fadeUp}>
-            <div className="font-beba text-4xl text-white md:text-5xl">
-              <Counter value={s.value} />
-            </div>
-            <div className="mt-1 text-xs text-white/60 md:text-sm">
-              {s.label}
-            </div>
-          </motion.div>
-        ))}
+        <motion.h2 variants={fadeUp} className="text-center font-beba text-4xl text-white md:text-5xl">
+          How it works
+        </motion.h2>
+        <motion.p variants={fadeUp} className="mx-auto mt-4 max-w-2xl text-center text-white/70">
+          Every goal follows the same five steps, and the goal page always
+          shows which one you're on.
+        </motion.p>
+
+        <ol className="mt-10 grid grid-cols-1 gap-2 md:grid-cols-5 md:gap-0">
+          {JOURNEY_STEPS.map((step, i) => (
+            <motion.li key={step.id} variants={fadeUp} className="relative">
+              {i > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-8 right-1/2 hidden h-px w-full bg-white/15 md:block"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => onPick(step.id)}
+                className="group relative flex w-full items-start gap-4 rounded-xl p-3 text-left transition-colors hover:bg-white/5 md:flex-col md:items-center md:text-center"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sky-400/40 bg-[#00091d] font-semibold text-sky-300 transition-colors group-hover:border-sky-300 group-hover:text-sky-200">
+                  {i + 1}
+                </span>
+                <span>
+                  <span className="block font-semibold text-white">{step.label}</span>
+                  <span className="mt-1 block text-sm text-white/60">{step.hint}</span>
+                </span>
+              </button>
+            </motion.li>
+          ))}
+        </ol>
       </motion.div>
     </section>
   );
@@ -386,11 +409,11 @@ function FeatureGrid() {
           variants={staggerContainer}
         >
           <motion.h2 variants={fadeUp} className="font-beba text-4xl text-white md:text-5xl">
-            Everything you need to stay in the zone
+            Everything a goal needs
           </motion.h2>
           <motion.p variants={fadeUp} className="mt-4 text-white/70">
-            Every tool a focused, goal-driven day actually needs, with nothing
-            you have to bolt on separately.
+            Every part of the app belongs to a goal, so your tasks, habits,
+            deadlines and focus time all add up to something.
           </motion.p>
         </motion.div>
 
@@ -427,27 +450,17 @@ function FeatureGrid() {
   );
 }
 
-const AI_ASSISTANT_INDEX = showcaseItems.findIndex(
-  (item) => item.title === "AI Assistant",
-);
-
-function FeatureShowcase() {
-  const [active, setActive] = useState(0);
+function FeatureShowcase({
+  active,
+  onSelect,
+}: {
+  active: number;
+  onSelect: (index: number) => void;
+}) {
   const current = showcaseItems[active];
 
-  useEffect(() => {
-    const syncFromHash = () => {
-      if (window.location.hash === "#ai-assistant" && AI_ASSISTANT_INDEX !== -1) {
-        setActive(AI_ASSISTANT_INDEX);
-      }
-    };
-    syncFromHash();
-    window.addEventListener("hashchange", syncFromHash);
-    return () => window.removeEventListener("hashchange", syncFromHash);
-  }, []);
-
   return (
-    <section id="ai-assistant" className="px-4 py-20 md:px-6 md:py-28">
+    <section id="tour" className="scroll-mt-16 px-4 py-20 md:px-6 md:py-28">
       <div className="mx-auto max-w-6xl">
         <motion.div
           className="mx-auto max-w-2xl text-center"
@@ -457,10 +470,10 @@ function FeatureShowcase() {
           variants={staggerContainer}
         >
           <motion.h2 variants={fadeUp} className="font-beba text-4xl text-white md:text-5xl">
-            Every feature, one workspace
+            Walk through a goal
           </motion.h2>
           <motion.p variants={fadeUp} className="mt-4 text-white/70">
-            Pick a screen to see what it actually looks like.
+            Pick a screen to see what it looks like.
           </motion.p>
         </motion.div>
 
@@ -479,7 +492,8 @@ function FeatureShowcase() {
               <motion.button
                 key={item.title}
                 type="button"
-                onClick={() => setActive(i)}
+                onClick={() => onSelect(i)}
+                aria-pressed={i === active}
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.97 }}
                 className={`flex shrink-0 items-start gap-3 rounded-xl border px-4 py-3 text-left backdrop-blur-sm transition-colors lg:shrink lg:w-full ${
@@ -505,22 +519,22 @@ function FeatureShowcase() {
             ))}
           </motion.div>
 
-          <motion.div
-            variants={fadeUp}
-            className="flex h-[380px] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm sm:h-[440px] md:p-6 lg:h-[520px]"
-          >
-            <AnimatePresence mode="wait">
-              <motion.img
-                key={current.image}
-                src={current.image}
-                alt={current.alt}
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="max-h-full max-w-full rounded-xl border border-white/10 object-contain"
-              />
-            </AnimatePresence>
+          <motion.div variants={fadeUp} className="flex flex-col gap-3">
+            <div className="flex h-[260px] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur-sm sm:h-[400px] md:p-6 lg:h-[520px]">
+              <AnimatePresence mode="wait">
+                <motion.img
+                  key={current.image}
+                  src={current.image}
+                  alt={current.alt}
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.25, ease: "easeOut" }}
+                  className="max-h-full max-w-full rounded-xl border border-white/10 object-contain"
+                />
+              </AnimatePresence>
+            </div>
+            <p className="text-center text-sm text-white/60 lg:hidden">{current.description}</p>
           </motion.div>
         </motion.div>
       </div>
@@ -582,11 +596,11 @@ function CTASection() {
           aria-hidden="true"
         />
         <motion.h2 variants={fadeUp} className="font-beba text-4xl text-white md:text-5xl">
-          Ready to get in the zone?
+          Ready to start with a goal?
         </motion.h2>
         <motion.p variants={fadeUp} className="mx-auto mt-4 max-w-xl text-white/70">
-          Create your free account and bring your focus timer, habits, tasks,
-          reminders, and goals into one place.
+          Create your free account and turn your first goal into a plan you
+          can finish.
         </motion.p>
         <motion.div
           variants={fadeUp}
@@ -648,16 +662,36 @@ function Footer() {
 }
 
 function LandingPage() {
-  useDocumentTitle("Zendoro: Focus, Habits, Goals & AI in one place");
+  useDocumentTitle("Zendoro: From a goal to today's next step");
+  const [active, setActive] = useState(0);
+
+  // Old links to #ai-assistant open the tour on the assistant.
+  useEffect(() => {
+    const syncFromHash = () => {
+      if (window.location.hash !== "#ai-assistant") return;
+      setActive(ASSISTANT_INDEX);
+      document.getElementById("tour")?.scrollIntoView();
+    };
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
+
+  const showStep = (step: JourneyStepId) => {
+    const index = showcaseItems.findIndex((item) => item.step === step);
+    if (index === -1) return;
+    setActive(index);
+    document.getElementById("tour")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <div className="relative isolate min-h-screen w-full overflow-x-hidden bg-[#00091d] font-roboto text-white">
       <DottedSurface className="fixed inset-0 -z-10" />
       <NavBar />
       <Hero />
-      <StatsStrip />
+      <JourneyStrip onPick={showStep} />
       <FeatureGrid />
-      <FeatureShowcase />
+      <FeatureShowcase active={active} onSelect={setActive} />
       <FAQSection />
       <CTASection />
       <Footer />

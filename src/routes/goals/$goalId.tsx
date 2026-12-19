@@ -16,7 +16,8 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { isAuthenticated } from "@/lib/authVerification";
 import { computeGoalProgress } from "@/lib/goalProgress";
-import { getJourneyState, type JourneyStepId } from "@/lib/journey";
+import { getJourneyState } from "@/lib/journey";
+import type { JourneyStepId } from "@/lib/journey";
 import { dueLabel, dueToneClass } from "@/lib/dueLabel";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -33,13 +34,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useGoalStore } from "@/zustand/goalStore";
-import { useGoalTreeStore, type GoalTask, type GoalTree } from "@/zustand/goalTreeStore";
+import { useGoalTreeStore } from "@/zustand/goalTreeStore";
+import type { GoalTask, GoalTree } from "@/zustand/goalTreeStore";
 import { GoalRing } from "@/componenets/Goals/GoalRing";
 import { goalColor } from "@/componenets/Goals/goalColors";
 import { GoalFormDialog } from "@/componenets/Goals/GoalFormDialog";
 import { DeleteGoalDialog } from "@/componenets/Goals/DeleteGoalDialog";
 import { JourneyTimeline } from "@/componenets/Journey/JourneyTimeline";
-import { TaskList, type TaskListAction } from "@/componenets/GoalWorkspace/TaskList";
+import { TaskList } from "@/componenets/GoalWorkspace/TaskList";
+import type { TaskListAction } from "@/componenets/GoalWorkspace/TaskList";
 import { TaskBoard } from "@/componenets/GoalWorkspace/TaskBoard";
 import { GoalOutline } from "@/componenets/GoalWorkspace/GoalOutline";
 import { TaskDrawer } from "@/componenets/GoalWorkspace/TaskDrawer";

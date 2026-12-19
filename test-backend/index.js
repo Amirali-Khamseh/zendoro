@@ -6,8 +6,7 @@ const cors = require("cors");
 
 // Local stand-in for zendoro-backend: same routes and response shapes for the
 // goal-first model (see seed.js for the tables). Simplifications: no
-// transactions, lighter validation, no time zone conversion of reminders,
-// and canned answers instead of the AI.
+// transactions, lighter validation, and canned answers instead of the AI.
 
 // TIMESTAMP columns hold UTC: send Dates as UTC (pg defaults to the machine's
 // zone) and read them back as UTC. DATE as "YYYY-MM-DD", counts as numbers.
@@ -92,7 +91,6 @@ async function requireOwned(table, userId, rowId, what) {
 const requireGoal = (userId, goalId) => requireOwned("goals", userId, goalId, "Goal");
 const requireTask = (userId, taskId) => requireOwned("tasks", userId, taskId, "Task");
 const requireHabit = (userId, habitId) => requireOwned("habits", userId, habitId, "Habit");
-const requireReminder = (userId, reminderId) => requireOwned("reminders", userId, reminderId, "Reminder");
 async function requireTaskTodo(userId, todoId) {
   const todo = await one(
     "SELECT d.* FROM task_todos d JOIN tasks t ON t.id = d.task_id WHERE d.id = $1 AND t.user_id = $2",
@@ -181,22 +179,6 @@ async function applyChecklistStatus(taskId) {
   const allDone = todos.every((t) => t.done);
   if (allDone && task.status !== "Done") return setTaskStatus(taskId, "Done");
   if (!allDone && task.status === "Done") return setTaskStatus(taskId, "In Progress");
-  return task;
-}
-
-// Old reminder page: every reminder of a task done → Done, one reopened → In Progress.
-async function applyReminderStatus(taskId) {
-  const task = await one("SELECT * FROM tasks WHERE id = $1", [taskId]);
-  if (task.status === "Kill") return task;
-  const siblings = await rows("SELECT completed FROM reminders WHERE task_id = $1", [taskId]);
-  if (siblings.length === 0) return task;
-  const allDone = siblings.every((r) => r.completed);
-  if (allDone && task.status !== "Done") {
-    return one("UPDATE tasks SET status = 'Done', completed_at = NOW() WHERE id = $1 RETURNING *", [taskId]);
-  }
-  if (!allDone && task.status === "Done") {
-    return one("UPDATE tasks SET status = 'In Progress', completed_at = NULL WHERE id = $1 RETURNING *", [taskId]);
-  }
   return task;
 }
 
@@ -298,24 +280,13 @@ async function updateTask(userId, taskId, body) {
 
 async function listGoals(userId) {
   const goals = await rows("SELECT * FROM goals WHERE user_id = $1 ORDER BY position, id", [userId]);
-  const tasks = await rows("SELECT id, goal_id, status FROM tasks WHERE user_id = $1", [userId]);
-  const habits = await rows(
-    "SELECT h.id, t.goal_id FROM habits h JOIN tasks t ON t.id = h.task_id WHERE h.user_id = $1",
-    [userId]
-  );
-  const reminders = await rows(
-    "SELECT r.id, t.goal_id FROM reminders r JOIN tasks t ON t.id = r.task_id WHERE r.user_id = $1",
-    [userId]
-  );
+  const tasks = await rows("SELECT goal_id, status FROM tasks WHERE user_id = $1", [userId]);
   return goals.map((g) => {
     const own = tasks.filter((t) => t.goalId === g.id);
     return {
       ...g,
       taskCount: own.filter((t) => t.status !== "Kill").length,
       doneCount: own.filter((t) => t.status === "Done").length,
-      todoIds: own.map((t) => t.id),
-      habitIds: habits.filter((h) => h.goalId === g.id).map((h) => h.id),
-      reminderIds: reminders.filter((r) => r.goalId === g.id).map((r) => r.id),
     };
   });
 }
@@ -360,29 +331,6 @@ async function goalTree(userId, goalId, since) {
       };
     }),
   };
-}
-
-async function currentWeek(habitIds) {
-  const week = weekDates();
-  const found = await rows(
-    "SELECT habit_id, date FROM habit_checkins WHERE habit_id = ANY($1) AND date BETWEEN $2 AND $3",
-    [habitIds, week[0], week[6]]
-  );
-  const grid = new Map(habitIds.map((h) => [h, week.map(() => false)]));
-  for (const c of found) grid.get(c.habitId)[week.indexOf(c.date)] = true;
-  return grid;
-}
-
-async function setCurrentWeek(habitId, completions) {
-  const week = weekDates();
-  await pool.query("DELETE FROM habit_checkins WHERE habit_id = $1 AND date BETWEEN $2 AND $3", [
-    habitId,
-    week[0],
-    week[6],
-  ]);
-  for (const [i, done] of completions.entries()) {
-    if (done) await pool.query("INSERT INTO habit_checkins (habit_id, date) VALUES ($1, $2)", [habitId, week[i]]);
-  }
 }
 
 // ── Auth ─────────────────────────────────────────────────────────────────────
@@ -432,21 +380,6 @@ app.post("/auth/signup", async (req, res) => {
 
 app.get("/goal", auth, route(async (req, res) => res.json(await listGoals(req.userId))));
 
-// Old goals page: "linking" an item moves its task into the goal; with all
-// three lists sent, tasks left out move back to General.
-async function applyLegacyLinks(userId, goal, { todoIds, habitIds, reminderIds }) {
-  if (!todoIds && !habitIds && !reminderIds) return;
-  const ids = new Set((todoIds ?? []).map(Number));
-  for (const h of habitIds?.length ? await rows("SELECT task_id FROM habits WHERE id = ANY($1) AND user_id = $2", [habitIds, userId]) : []) ids.add(h.taskId);
-  for (const r of reminderIds?.length ? await rows("SELECT task_id FROM reminders WHERE id = ANY($1) AND user_id = $2", [reminderIds, userId]) : []) ids.add(r.taskId);
-  const list = [...ids];
-  if (list.length) await pool.query("UPDATE tasks SET goal_id = $1 WHERE id = ANY($2) AND user_id = $3", [goal.id, list, userId]);
-  if (todoIds && habitIds && reminderIds && !goal.isGeneral) {
-    const general = await generalGoal(userId);
-    await pool.query("UPDATE tasks SET goal_id = $1 WHERE goal_id = $2 AND NOT (id = ANY($3))", [general.id, goal.id, list]);
-  }
-}
-
 const goalSummary = async (userId, goalId) => (await listGoals(userId)).find((g) => g.id === goalId);
 
 app.post("/goal", auth, route(async (req, res) => {
@@ -456,7 +389,6 @@ app.post("/goal", auth, route(async (req, res) => {
      VALUES ($1, $2, $3, $4, $5, $6, $7, (SELECT COALESCE(MAX(position) + 1, 0) FROM goals WHERE user_id = $1)) RETURNING *`,
     [req.userId, requireTitle(b.title), b.description ?? null, b.why ?? null, b.color ?? null, b.targetDate || null, b.status ?? "active"]
   );
-  await applyLegacyLinks(req.userId, goal, b);
   res.status(201).json(await goalSummary(req.userId, goal.id));
 }));
 
@@ -490,7 +422,6 @@ app.put("/goal/:id", auth, route(async (req, res) => {
       goalId,
     ]);
   }
-  await applyLegacyLinks(req.userId, await requireGoal(req.userId, goalId), b);
   res.json(await goalSummary(req.userId, goalId));
 }));
 
@@ -654,172 +585,9 @@ app.put("/user/timezone", auth, route(async (req, res) => {
   } catch {
     throw new HttpError(400, "timezone must be an IANA zone name");
   }
-  // The mock stores the zone but doesn't convert reminder times.
+  // Stored times are UTC, so recording the zone is all there is to do.
   await pool.query("UPDATE users SET timezone = $1 WHERE id = $2", [tz, req.userId]);
-  res.json({ timezone: tz, converted: 0 });
-}));
-
-// ── Legacy: TODO board (/todo) ────────────────────────────────────────────────
-// A "todo" is a task, in the old shape. New ones go to the General goal.
-
-const legacyTodo = (t) => ({
-  id: t.id,
-  userId: t.userId,
-  goalId: t.goalId,
-  title: t.title,
-  description: t.description ?? "",
-  status: t.status,
-  dueDate: t.dueAt,
-});
-
-app.get("/todo", auth, route(async (req, res) => {
-  res.json((await rows("SELECT * FROM tasks WHERE user_id = $1 ORDER BY id", [req.userId])).map(legacyTodo));
-}));
-
-app.post("/todo", auth, route(async (req, res) => {
-  const b = req.body ?? {};
-  const general = await generalGoal(req.userId);
-  const task = await createTask(req.userId, general.id, { ...b, dueAt: b.dueDate });
-  res.json(legacyTodo(task));
-}));
-
-app.put("/todo/:id", auth, route(async (req, res) => {
-  const b = req.body ?? {};
-  const { title, description, status } = b;
-  const task = await updateTask(req.userId, id(req.params.id), { title, description, status, dueAt: b.dueDate });
-  res.json(legacyTodo(task));
-}));
-
-app.delete("/todo/:id", auth, route(async (req, res) => {
-  const task = await requireTask(req.userId, id(req.params.id));
-  await pool.query("DELETE FROM tasks WHERE id = $1", [task.id]);
-  res.json({ message: "Todo deleted" });
-}));
-
-// ── Legacy: habit tracker (/hobby) ────────────────────────────────────────────
-// `completions` is this week (Mon..Sun), read from and written to check-ins.
-
-async function legacyHabits(habits) {
-  const grid = await currentWeek(habits.map((h) => h.id));
-  return habits.map((h) => ({ id: h.id, userId: h.userId, taskId: h.taskId, name: h.name, daysOfWeek: h.daysOfWeek, completions: grid.get(h.id) }));
-}
-
-app.get("/hobby", auth, route(async (req, res) => {
-  res.json(await legacyHabits(await rows("SELECT * FROM habits WHERE user_id = $1 ORDER BY id", [req.userId])));
-}));
-
-app.post("/hobby", auth, route(async (req, res) => {
-  const name = requireTitle(req.body?.name, "name");
-  const general = await generalGoal(req.userId);
-  const task = await createTask(req.userId, general.id, { title: name, status: "In Progress", habit: {} });
-  const habit = await one("SELECT * FROM habits WHERE task_id = $1", [task.id]);
-  if (Array.isArray(req.body.completions)) await setCurrentWeek(habit.id, req.body.completions);
-  res.json((await legacyHabits([habit]))[0]);
-}));
-
-app.put("/hobby/:id", auth, route(async (req, res) => {
-  const habit = await requireHabit(req.userId, id(req.params.id));
-  const { name, completions } = req.body ?? {};
-  if (name !== undefined) {
-    await pool.query("UPDATE habits SET name = $1 WHERE id = $2", [requireTitle(name, "name"), habit.id]);
-    await pool.query("UPDATE tasks SET title = $1 WHERE id = $2", [name.trim(), habit.taskId]);
-  }
-  if (Array.isArray(completions)) await setCurrentWeek(habit.id, completions);
-  res.json((await legacyHabits([await one("SELECT * FROM habits WHERE id = $1", [habit.id])]))[0]);
-}));
-
-app.delete("/hobby/:id", auth, route(async (req, res) => {
-  const habit = await requireHabit(req.userId, id(req.params.id));
-  await pool.query("DELETE FROM habits WHERE id = $1", [habit.id]);
-  res.json({ message: "Habit deleted" });
-}));
-
-// ── Legacy: reminder calendar (/reminder) ─────────────────────────────────────
-// Every reminder belongs to a task: one made without a todoId becomes a task
-// in General with this reminder as its deadline.
-
-const legacyReminder = (r) => ({
-  id: r.id,
-  userId: r.userId,
-  todoId: r.taskId,
-  kind: r.kind,
-  title: r.title,
-  description: r.description,
-  date: r.date,
-  time: r.time,
-  priority: r.priority,
-  completed: r.completed,
-  remindBeforeMinutes: r.remindBeforeMinutes,
-});
-
-app.get("/reminder", auth, route(async (req, res) => {
-  res.json((await rows("SELECT * FROM reminders WHERE user_id = $1 ORDER BY id", [req.userId])).map(legacyReminder));
-}));
-
-app.post("/reminder", auth, route(async (req, res) => {
-  const b = req.body ?? {};
-  const title = requireTitle(b.title);
-  if (!b.date || !b.time) throw new HttpError(400, "date and time are required");
-  const priority = checkEnum(b.priority, PRIORITIES, "priority") ?? "medium";
-  let taskId;
-  let kind = "custom";
-  if (b.todoId != null) {
-    taskId = (await requireTask(req.userId, id(b.todoId, "todoId"))).id;
-  } else {
-    const general = await generalGoal(req.userId);
-    const hhmm = String(b.time).slice(0, 5).padStart(5, "0");
-    const task = await createTask(req.userId, general.id, { title, description: b.description ?? null, priority, dueAt: `${b.date}T${hhmm}:00Z` });
-    taskId = task.id;
-    kind = "deadline";
-  }
-  const reminder = await one(
-    `INSERT INTO reminders (user_id, task_id, kind, title, description, date, time, priority, completed, remind_before_minutes)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false, $9) RETURNING *`,
-    [req.userId, taskId, kind, title, b.description ?? null, b.date, b.time, priority, b.remindBeforeMinutes ?? null]
-  );
-  res.json(legacyReminder(reminder));
-}));
-
-app.put("/reminder/:id", auth, route(async (req, res) => {
-  const current = await requireReminder(req.userId, id(req.params.id));
-  const b = req.body ?? {};
-  const trigger = b.date !== undefined || b.time !== undefined || b.remindBeforeMinutes !== undefined;
-  const reminder = await one(
-    `UPDATE reminders SET
-       title = COALESCE($1, title), description = COALESCE($2, description), date = COALESCE($3::date, date),
-       time = COALESCE($4, time), priority = COALESCE($5, priority), completed = COALESCE($6, completed),
-       remind_before_minutes = CASE WHEN $7 THEN $8 ELSE remind_before_minutes END,
-       reminder_email_sent_at = CASE WHEN $9 THEN NULL ELSE reminder_email_sent_at END
-     WHERE id = $10 RETURNING *`,
-    [
-      b.title ?? null,
-      b.description ?? null,
-      b.date ?? null,
-      b.time ?? null,
-      checkEnum(b.priority, PRIORITIES, "priority") ?? null,
-      b.completed ?? null,
-      b.remindBeforeMinutes !== undefined,
-      b.remindBeforeMinutes ?? null,
-      trigger,
-      current.id,
-    ]
-  );
-  if (current.kind === "deadline" && (b.date !== undefined || b.time !== undefined || b.title !== undefined)) {
-    const hhmm = String(reminder.time).slice(0, 5).padStart(5, "0");
-    await pool.query("UPDATE tasks SET due_at = $1, title = $2 WHERE id = $3", [
-      new Date(`${reminder.date}T${hhmm}:00Z`),
-      reminder.title,
-      reminder.taskId,
-    ]);
-  }
-  if (b.completed !== undefined && b.completed !== current.completed) await applyReminderStatus(current.taskId);
-  res.json(legacyReminder(reminder));
-}));
-
-app.delete("/reminder/:id", auth, route(async (req, res) => {
-  const reminder = await requireReminder(req.userId, id(req.params.id));
-  await pool.query("DELETE FROM reminders WHERE id = $1", [reminder.id]);
-  res.json({ message: "Reminder deleted" });
+  res.json({ timezone: tz, saved: true });
 }));
 
 // ── Timer modes ───────────────────────────────────────────────────────────────
@@ -916,6 +684,7 @@ const AI_DELAY_MS = 700;
 const pause = () => new Promise((r) => setTimeout(r, AI_DELAY_MS));
 const todayIso = () => isoDate(new Date());
 const plusDays = (n) => isoDate(new Date(Date.now() + n * DAY));
+const monthYear = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const isOpenTask = (t) => t.status !== "Done" && t.status !== "Kill";
 const instructionsOf = (body) => (typeof body?.instructions === "string" ? body.instructions.trim().slice(0, 500) : "");
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
@@ -955,7 +724,7 @@ function cannedPlan(task) {
     estimatedPomodoros: task.estimatedPomodoros === 4 ? null : 4,
     dueDate: task.dueAt ? null : plusDays(7),
     habitDays: [],
-    tip: "Local test mode: a canned plan.",
+    tip: "Do the first step today, while the task is fresh.",
   };
 }
 
@@ -991,7 +760,7 @@ function cannedOrganize(tree) {
     changes.push({ taskId: idle.id, taskTitle: idle.title, status: "In Progress", reason: "High priority and not started yet.", current: current(idle) });
   }
   return {
-    summary: `${open.length} open task${open.length === 1 ? "" : "s"}${overdue.length ? `, ${overdue.length} overdue` : ""}. Clear the late ones first, then keep the habits going. (Local test mode: canned advice.)`,
+    summary: `${open.length} open task${open.length === 1 ? "" : "s"}${overdue.length ? `, ${overdue.length} overdue` : ""}. Clear the late ones first, then keep the habits going.`,
     focusToday: ranked.slice(0, 3).map((t) => ({ taskId: t.id, taskTitle: t.title, reason: overdue.includes(t) ? "It's overdue." : `Priority ${t.priority}.` })),
     changes,
   };
@@ -1002,12 +771,12 @@ app.post("/ai/goal/refine", auth, route(async (req, res) => {
   await pause();
   const clean = title.charAt(0).toUpperCase() + title.slice(1);
   res.json({
-    title: /\d/.test(clean) ? clean : `${clean} by ${plusDays(90)}`,
+    title: /\d/.test(clean) ? clean : `${clean} by ${monthYear(plusDays(90))}`,
     why: req.body?.why?.trim() || `So "${clean}" stops being a someday plan.`,
     description: req.body?.description?.trim() || `I can show the finished result of "${clean}" to someone.`,
     targetDate: req.body?.targetDate && req.body.targetDate >= todayIso() ? req.body.targetDate : plusDays(90),
     questions: ["How many hours a week can you give this?", "What would the first sign of progress be?"],
-    tip: "Local test mode: this is a canned suggestion.",
+    tip: "A goal with a number and a date is easier to plan and to finish.",
   });
 }));
 
