@@ -134,6 +134,13 @@ export type NewTaskInput = {
   habit?: { daysOfWeek?: number[] };
 };
 
+export type TaskPlanInput = {
+  todos: string[];
+  patch?: TaskPatch;
+  /** Weekdays for a weekly habit; leave out to keep the habit as it is. */
+  habitDays?: number[];
+};
+
 export type TaskPatch = {
   title?: string;
   description?: string | null;
@@ -193,6 +200,10 @@ type TreeStore = {
   removeTree: (goalId: number) => void;
 
   addTask: (goalId: number, input: NewTaskInput) => Promise<GoalTask>;
+  /** Adds several tasks in one request (accepting the assistant's drafts). */
+  addTasks: (goalId: number, inputs: NewTaskInput[]) => Promise<void>;
+  /** Saves an accepted plan for one task: checklist steps, then fields, then habit. */
+  applyPlan: (goalId: number, taskId: number, plan: TaskPlanInput) => Promise<void>;
   updateTask: (goalId: number, taskId: number, patch: TaskPatch) => Promise<void>;
   deleteTask: (goalId: number, taskId: number) => Promise<void>;
   reorderTasks: (goalId: number, taskIds: number[]) => Promise<void>;
@@ -575,6 +586,40 @@ export const useGoalTreeStore = create<TreeStore>()((set, get) => {
           focus: { sessions: t.focus.sessions + 1, minutes: t.focus.minutes + input.actualMinutes },
         }));
       }
+    },
+
+    addTasks: async (goalId, inputs) => {
+      if (!inputs.length) return;
+      try {
+        await apiFetch(`/goal/${goalId}/tasks/bulk`, {
+          method: "POST",
+          body: { tasks: inputs.map(taskBody) },
+        });
+      } catch (e) {
+        set({ saveError: errorMessage(e, "Couldn't add the tasks. Try again.") });
+        throw e;
+      }
+      // New tasks come with checklists, habits and deadlines: reload for those.
+      await get().fetchTree(goalId);
+    },
+
+    applyPlan: async (goalId, taskId, plan) => {
+      try {
+        for (const title of plan.todos) {
+          await apiFetch(`/task/${taskId}/todos`, { method: "POST", body: { title } });
+        }
+        if (plan.patch && Object.keys(plan.patch).length) {
+          await apiFetch(`/task/${taskId}`, { method: "PUT", body: taskBody(plan.patch) });
+        }
+        if (plan.habitDays?.length) {
+          await apiFetch(`/task/${taskId}/habit`, { method: "PUT", body: { daysOfWeek: plan.habitDays } });
+        }
+      } catch (e) {
+        set({ saveError: errorMessage(e, "Couldn't save all of the plan. Check the task and try again.") });
+        await get().fetchTree(goalId);
+        throw e;
+      }
+      await get().fetchTree(goalId);
     },
 
     clearSaveError: () => set({ saveError: null }),

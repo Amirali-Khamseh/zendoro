@@ -12,6 +12,7 @@ import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { GoalFields, GoalInput, GoalStatus } from "@/zustand/goalStore";
 import { DEFAULT_GOAL_COLOR, GOAL_COLORS, goalColor } from "./goalColors";
+import { GoalRefineAssist, type GoalFieldValues } from "@/componenets/Assistant/GoalRefineAssist";
 
 export const fieldClass =
   "border-white/15 bg-white/5 text-white placeholder:text-white/35 focus-visible:border-sky-400/60 focus-visible:ring-sky-400/20";
@@ -29,10 +30,12 @@ interface GoalFormProps {
   onCancel?: () => void;
   /** Title ideas shown as chips under the title field. */
   examples?: string[];
+  /** Offer the assistant's "Help me sharpen this". */
+  assist?: boolean;
 }
 
 /** The goal fields: title, why, what done looks like, target date, color, and (when editing) status. */
-export function GoalForm({ goal, submitLabel, onSubmit, onCancel, examples }: GoalFormProps) {
+export function GoalForm({ goal, submitLabel, onSubmit, onCancel, examples, assist }: GoalFormProps) {
   const [title, setTitle] = useState(goal?.title ?? "");
   const [why, setWhy] = useState(goal?.why ?? "");
   const [description, setDescription] = useState(goal?.description ?? "");
@@ -44,6 +47,13 @@ export function GoalForm({ goal, submitLabel, onSubmit, onCancel, examples }: Go
   const [dateOpen, setDateOpen] = useState(false);
 
   const unsafe = [title, why, description].some((v) => v && containsDangerousInput(v));
+
+  const applySuggestion = (fields: Partial<GoalFieldValues>) => {
+    if (fields.title !== undefined) setTitle(fields.title);
+    if (fields.why !== undefined) setWhy(fields.why);
+    if (fields.description !== undefined) setDescription(fields.description);
+    if (fields.targetDate !== undefined) setTargetDate(fields.targetDate);
+  };
   const canSave = title.trim().length > 0 && !unsafe && !saving;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -127,6 +137,10 @@ export function GoalForm({ goal, submitLabel, onSubmit, onCancel, examples }: Go
           className={fieldClass}
         />
       </div>
+
+      {assist && (
+        <GoalRefineAssist values={{ title, why, description, targetDate }} onUse={applySuggestion} />
+      )}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-1.5">

@@ -907,11 +907,188 @@ app.post("/timer/session-count", auth, async (req, res) => {
   }
 });
 
-// ── Agent (stub) ──────────────────────────────────────────────────────────────
+// ── AI assistant (canned) ────────────────────────────────────────────────────
+// Same endpoints and answer shapes as the real backend, with made-up answers
+// built from the goal, so the screens work without a Gemini key. Chats live
+// in memory and reset when the mock restarts.
 
-app.post("/agent/chat", auth, (_req, res) => {
-  res.json({ content: "AI agent is not available in local test mode." });
-});
+const AI_DELAY_MS = 700;
+const pause = () => new Promise((r) => setTimeout(r, AI_DELAY_MS));
+const todayIso = () => isoDate(new Date());
+const plusDays = (n) => isoDate(new Date(Date.now() + n * DAY));
+const isOpenTask = (t) => t.status !== "Done" && t.status !== "Kill";
+const instructionsOf = (body) => (typeof body?.instructions === "string" ? body.instructions.trim().slice(0, 500) : "");
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
+
+function cannedTasks(goal, existing) {
+  const taken = new Set(existing.map((t) => t.title.toLowerCase()));
+  const span = goal.targetDate
+    ? Math.max(7, Math.round((Date.parse(goal.targetDate) - Date.now()) / DAY))
+    : 60;
+  const at = (f) => plusDays(Math.max(1, Math.round(span * f)));
+  return [
+    { title: "Write down what done looks like", priority: "high", estimatedPomodoros: 1, dueDate: at(0.05), habitDays: [],
+      description: "One page: the result, how you'll measure it, and the date." },
+    { title: "Research what it takes", priority: "medium", estimatedPomodoros: 3, dueDate: at(0.15), habitDays: [],
+      description: "Find two people or guides who did it and note their steps." },
+    { title: "Practice three times a week", priority: "high", estimatedPomodoros: 2, dueDate: null, habitDays: [0, 2, 4],
+      description: `Short, regular sessions toward "${goal.title}".` },
+    { title: "Finish the first milestone", priority: "medium", estimatedPomodoros: 6, dueDate: at(0.4), habitDays: [],
+      description: "The first piece you could show someone." },
+    { title: "Review progress every Sunday", priority: "low", estimatedPomodoros: 1, dueDate: null, habitDays: [6],
+      description: "Check the tree, adjust deadlines, pick next week's focus." },
+    { title: "Plan the final push", priority: "medium", estimatedPomodoros: 2, dueDate: at(0.85), habitDays: [],
+      description: "What's left, and when each piece happens." },
+  ].filter((t) => !taken.has(t.title.toLowerCase()));
+}
+
+function cannedPlan(task) {
+  const have = new Set(task.todos.map((d) => d.title.toLowerCase()));
+  const todos = [
+    `List what "${task.title}" needs`,
+    "Block two focus sessions in your calendar",
+    "Do the first 25 minutes",
+    "Check the result and note the next step",
+  ].filter((t) => !have.has(t.toLowerCase()));
+  return {
+    todos,
+    estimatedPomodoros: task.estimatedPomodoros === 4 ? null : 4,
+    dueDate: task.dueAt ? null : plusDays(7),
+    habitDays: [],
+    tip: "Local test mode: a canned plan.",
+  };
+}
+
+function cannedOrganize(tree) {
+  const today = todayIso();
+  const open = tree.tasks.filter(isOpenTask);
+  if (!open.length) {
+    return {
+      summary: tree.tasks.length
+        ? "Every task in this goal is done or dropped. Add new tasks to keep going."
+        : "This goal has no tasks yet. Break it down first.",
+      focusToday: [],
+      changes: [],
+    };
+  }
+  const overdue = open.filter((t) => t.dueAt && isoDate(new Date(t.dueAt)) < today);
+  const ranked = [...open].sort(
+    (a, b) =>
+      Number(Boolean(b.dueAt && isoDate(new Date(b.dueAt)) < today)) - Number(Boolean(a.dueAt && isoDate(new Date(a.dueAt)) < today)) ||
+      PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+  );
+  const current = (t) => ({ priority: t.priority, status: t.status, dueAt: t.dueAt ? new Date(t.dueAt).toISOString() : null });
+  const changes = overdue.slice(0, 3).map((t) => ({
+    taskId: t.id,
+    taskTitle: t.title,
+    ...(t.priority !== "high" ? { priority: "high" } : {}),
+    dueDate: plusDays(2),
+    reason: "It's overdue; give it a date you can keep.",
+    current: current(t),
+  }));
+  const idle = open.find((t) => t.status === "TODO" && !overdue.includes(t) && t.priority === "high");
+  if (idle) {
+    changes.push({ taskId: idle.id, taskTitle: idle.title, status: "In Progress", reason: "High priority and not started yet.", current: current(idle) });
+  }
+  return {
+    summary: `${open.length} open task${open.length === 1 ? "" : "s"}${overdue.length ? `, ${overdue.length} overdue` : ""}. Clear the late ones first, then keep the habits going. (Local test mode: canned advice.)`,
+    focusToday: ranked.slice(0, 3).map((t) => ({ taskId: t.id, taskTitle: t.title, reason: overdue.includes(t) ? "It's overdue." : `Priority ${t.priority}.` })),
+    changes,
+  };
+}
+
+app.post("/ai/goal/refine", auth, route(async (req, res) => {
+  const title = requireTitle(req.body?.title);
+  await pause();
+  const clean = title.charAt(0).toUpperCase() + title.slice(1);
+  res.json({
+    title: /\d/.test(clean) ? clean : `${clean} by ${plusDays(90)}`,
+    why: req.body?.why?.trim() || `So "${clean}" stops being a someday plan.`,
+    description: req.body?.description?.trim() || `I can show the finished result of "${clean}" to someone.`,
+    targetDate: req.body?.targetDate && req.body.targetDate >= todayIso() ? req.body.targetDate : plusDays(90),
+    questions: ["How many hours a week can you give this?", "What would the first sign of progress be?"],
+    tip: "Local test mode: this is a canned suggestion.",
+  });
+}));
+
+app.post("/ai/goal/:id/breakdown", auth, route(async (req, res) => {
+  const tree = await goalTree(req.userId, id(req.params.id), todayIso());
+  await pause();
+  res.json({ tasks: cannedTasks(tree, tree.tasks), tip: instructionsOf(req.body) ? `Noted: "${instructionsOf(req.body)}".` : "Start with the first one today." });
+}));
+
+app.post("/ai/task/:id/plan", auth, route(async (req, res) => {
+  const task = await requireTask(req.userId, id(req.params.id));
+  const tree = await goalTree(req.userId, task.goalId, todayIso());
+  const full = tree.tasks.find((t) => t.id === task.id);
+  await pause();
+  res.json({ taskId: task.id, taskTitle: task.title, plan: cannedPlan(full) });
+}));
+
+app.post("/ai/goal/:id/organize", auth, route(async (req, res) => {
+  const tree = await goalTree(req.userId, id(req.params.id), todayIso());
+  await pause();
+  res.json(cannedOrganize(tree));
+}));
+
+const chats = new Map(); // goalId → messages
+let nextAiMessageId = 1;
+
+app.get("/ai/goal/:id/chat", auth, route(async (req, res) => {
+  const goalId = id(req.params.id);
+  await requireGoal(req.userId, goalId);
+  res.json({ messages: chats.get(goalId) ?? [] });
+}));
+
+app.post("/ai/goal/:id/chat", auth, route(async (req, res) => {
+  const goalId = id(req.params.id);
+  const message = requireTitle(req.body?.message, "message").slice(0, 2000);
+  const tree = await goalTree(req.userId, goalId, todayIso());
+  await pause();
+  const lower = message.toLowerCase();
+  const proposals = [];
+  let text;
+  if (/plan|checklist/.test(lower)) {
+    const task = tree.tasks.find((t) => isOpenTask(t) && t.todos.length === 0) ?? tree.tasks.find(isOpenTask);
+    if (task) proposals.push({ kind: "plan", status: "open", taskId: task.id, taskTitle: task.title, plan: cannedPlan(task) });
+    text = task ? `A plan for **${task.title}**:` : "There's no open task to plan yet.";
+  } else if (/task|break|step|start/.test(lower)) {
+    const tasks = cannedTasks(tree, tree.tasks).slice(0, 4);
+    if (tasks.length) proposals.push({ kind: "tasks", status: "open", tasks });
+    text = tasks.length ? "Here are a few tasks that would move this goal forward:" : "Your goal already covers the basics. Try planning one task in detail.";
+  } else if (/week|today|organi|priorit|late|overdue/.test(lower)) {
+    const org = cannedOrganize(tree);
+    if (org.changes.length) proposals.push({ kind: "changes", status: "open", changes: org.changes });
+    text = org.summary + (org.focusToday.length ? `\n\n**Today:** ${org.focusToday.map((f) => f.taskTitle).join(", ")}.` : "");
+  } else {
+    text = `You have ${tree.tasks.filter(isOpenTask).length} open tasks in **${tree.title}**. Ask me to break it down, plan a task, or organize your week.\n\n_Local test mode: canned answers._`;
+  }
+  const list = chats.get(goalId) ?? [];
+  const now = new Date().toISOString();
+  const userMessage = { id: nextAiMessageId++, role: "user", content: { text: message }, createdAt: now };
+  const reply = { id: nextAiMessageId++, role: "assistant", content: proposals.length ? { text, proposals } : { text }, createdAt: now };
+  list.push(userMessage, reply);
+  chats.set(goalId, list);
+  res.status(201).json({ userMessage, reply });
+}));
+
+app.delete("/ai/goal/:id/chat", auth, route(async (req, res) => {
+  const goalId = id(req.params.id);
+  await requireGoal(req.userId, goalId);
+  chats.delete(goalId);
+  res.json({ cleared: true });
+}));
+
+app.put("/ai/goal/:id/chat/messages/:messageId/proposals/:index", auth, route(async (req, res) => {
+  const goalId = id(req.params.id);
+  await requireGoal(req.userId, goalId);
+  const status = checkEnum(req.body?.status, ["open", "applied", "dismissed"], "status");
+  const message = (chats.get(goalId) ?? []).find((m) => m.id === Number(req.params.messageId));
+  const proposal = message?.content.proposals?.[Number(req.params.index)];
+  if (!message || !proposal || !status) throw new HttpError(404, "Message not found");
+  proposal.status = status;
+  res.json(message);
+}));
 
 // ─────────────────────────────────────────────────────────────────────────────
 
