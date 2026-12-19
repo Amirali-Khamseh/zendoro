@@ -10,7 +10,8 @@ import { ModeSelection } from "@/componenets/ModeSelection";
 import { StatusHeader } from "@/componenets/StatusHeader";
 import { TaskChecklist } from "@/componenets/GoalWorkspace/TaskChecklist";
 import { goalColor } from "@/componenets/Goals/goalColors";
-import { useModeStore, type ZendoroModeType } from "@/zustand/modeStore";
+import { useModeStore } from "@/zustand/modeStore";
+import type { ZendoroModeType } from "@/zustand/modeStore";
 import { useGoalTreeStore } from "@/zustand/goalTreeStore";
 
 export const Route = createFileRoute("/goals/$goalId_/tasks/$taskId/focus")({

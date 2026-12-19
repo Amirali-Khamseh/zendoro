@@ -17,9 +17,6 @@ const apiGoal = (over: Record<string, unknown> = {}) => ({
   isGeneral: false,
   taskCount: 4,
   doneCount: 1,
-  todoIds: [1, 2],
-  habitIds: [5],
-  reminderIds: [3],
   userId: 1,
   ...over,
 });
