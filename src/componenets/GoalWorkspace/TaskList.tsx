@@ -43,6 +43,8 @@ interface TaskListProps {
   onActionDone?: () => void;
   onDelete: (task: GoalTask) => void;
   onOpen: (task: GoalTask) => void;
+  /** Shown in place of the default hint while the goal has no tasks. */
+  emptyState?: React.ReactNode;
 }
 
 function TaskRow({
@@ -124,7 +126,7 @@ function TaskRow({
 }
 
 /** The goal's tasks in order: add, check off, reorder by dragging, click to open one. */
-export function TaskList({ goalId, tasks, action, onActionDone, onDelete, onOpen }: TaskListProps) {
+export function TaskList({ goalId, tasks, action, onActionDone, onDelete, onOpen, emptyState }: TaskListProps) {
   const addTask = useGoalTreeStore((s) => s.addTask);
   const reorderTasks = useGoalTreeStore((s) => s.reorderTasks);
   const [title, setTitle] = useState("");
@@ -213,7 +215,9 @@ export function TaskList({ goalId, tasks, action, onActionDone, onDelete, onOpen
       </form>
       {unsafe && <p className="text-xs text-red-300">Remove HTML or script-like text.</p>}
 
-      {tasks.length === 0 ? (
+      {tasks.length === 0 && emptyState ? (
+        emptyState
+      ) : tasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-white/15 px-4 py-10 text-center">
           <ListPlus className="mx-auto mb-2 h-8 w-8 text-white/25" />
           <p className="text-sm font-medium text-white">Break your goal into tasks</p>
