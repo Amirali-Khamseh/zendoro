@@ -1,136 +1,160 @@
 # Zendoro
 
-🧘‍♂️⏱️ Staying focused is hard, especially with social media and endless notifications pulling at your attention. Zendoro is a productivity app built around the Pomodoro technique, combined with a habit tracker, a calendar and reminder system, a goal tracker, and an AI assistant that can answer questions about your own data.
+🧘‍♂️⏱️ Staying focused is hard, especially with social media and endless notifications pulling at your attention, and it is even harder when a big goal has no clear next step. Zendoro is a goal-first productivity app: you start with a goal, break it into tasks, plan each task with a checklist, a deadline or a weekly habit, and work on it in focused Pomodoro sessions. An AI assistant helps at every step, and the whole goal is shown as a tree so you can see how far along you are.
 
 Zendoro is short for Zen state plus Pomodoro. The name comes from the idea of staying calm and mindful while working through short, focused bursts of effort with breaks in between, instead of trying to power through everything at once and burning out.
 
-It is built as a three tier application using TypeScript, React, Node (Express), and PostgreSQL, and it ships with Docker for production deployment.
+It is built as a three tier application using TypeScript, React, Node (Express), and PostgreSQL.
 
 Production: https://zendoro-delta.vercel.app/
 
+<p align="center">
+  <img src="./public/images/landing/hero.jpg" alt="A Zendoro goal page: the goal's progress ring, its five journey steps, and the goal tree with its tasks" width="80%" />
+</p>
+
+## How It Works
+
+Everything in Zendoro belongs to a goal. Each goal walks you through the same five steps, and a timeline at the top of the goal page shows which one you are on:
+
+1. **Choose your goal**: name what you want and why it matters.
+2. **Break it into tasks**: list the pieces of work that get you there.
+3. **Plan each task**: give tasks a checklist, a deadline or a weekly habit.
+4. **Focus**: work on a task in focused Pomodoro sessions.
+5. **Track progress**: watch the goal fill up as tasks get done.
+
+A goal's progress is the average of its tasks. A done task counts in full, a habit counts this week's check-ins, and any other task counts the share of its checklist that is done. Dropped tasks do not count either way.
+
 ## Pages and Features
 
-Every authenticated page lives behind the sidebar shown on the left of the app. Below is a walkthrough of each page and what it does.
+The app has a slim top bar with **Goals** and an account menu (Profile and Log out). Everything else is reached through a goal.
 
-### Sign Up
+### Your Goals
 
-Creates a new account with a name, email, and password. Passwords must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a special character. After signing up, the account is not active yet: a 6 digit verification code is emailed to the address you provided, and you are redirected to the verify email page to enter it.
-
-### Verify Email
-
-Enter the 6 digit code sent to your inbox to activate your account. If the code expired or never arrived, you can request a new one from the same page. Once verified, you are logged in automatically and taken to the dashboard.
-
-### Login
-
-Sign in with your email and password. From here you can also jump to the sign up page if you do not have an account yet, or to the forgot password page if you cannot remember your password.
-
-### Forgot Password
-
-Enter your email to receive a 6 digit reset code. Submitting the form takes you straight to the reset password page with your email pre filled.
-
-### Reset Password
-
-Enter the 6 digit code from your email along with a new password to regain access to your account. There is also a resend button in case the original code expired.
-
-### Dashboard
-
-The dashboard is the first page you see after logging in. It pulls together a summary of everything happening across the app: focus sessions completed today, tasks done versus total with an overdue count, how many reminders are due today, and your average habit completion rate. Below that sits a card for whichever goal you have marked as the one to focus on, showing its progress and how many linked tasks, habits, and reminders are done. Further down are a task status chart, a weekly habit completion chart, a mini reminders calendar, and an upcoming and overdue task list.
+The first page after logging in. Every goal shows its progress ring, its due date, how many tasks are done, and the next step to take. A **General** goal at the bottom holds tasks that are not filed under a goal, for example the tasks of a goal you deleted while keeping them.
 
 <p align="center">
-  <img src="./public/images/7.png" alt="Zendoro Dashboard page showing focus sessions, tasks done, reminders, and habits summary cards, a goal in focus card, a task status donut chart, a weekly habit completion bar chart, a reminders calendar, and an upcoming and overdue task board" width="70%" />
+  <img src="./public/images/landing/goals.jpg" alt="Zendoro goals page with three goal cards, each showing a progress ring, a due date, tasks done and the next step" width="80%" />
 </p>
 
-### Focus Time
+### Choose Your Goal
 
-A Pomodoro style timer with three built in modes: Standard, Extended, and Long run, each with its own focus, short break, and long break durations. You can start, pause, skip, and go fullscreen, switch between focus and short break manually, and fine tune the minutes for each phase. A session counter tracks how many focus sessions you have completed.
+A short form for a new goal: what you want to achieve, why it matters, what done looks like, a target date and a color. **Help me sharpen this** asks the assistant for a clearer title, a reason, a finish line and a date, plus a few questions worth thinking about. You can use each suggestion on its own or all of them at once.
 
 <p align="center">
-  <img src="./public/images/1.png" alt="Zendoro Focus Time page, Long run mode selected, timer at 90:00 with session count and adjustable focus, short break, and long break durations" width="70%" />
+  <img src="./public/images/landing/goal-new.jpg" alt="New goal form with the assistant's suggestions for the title, the reason, what done looks like and a target date" width="80%" />
 </p>
 
-### Habit Tracker
+### Inside a Goal
 
-Add habits you want to build and track them across a Monday to Sunday grid. Each day is a toggle: tap it to mark the habit done for that day. A progress percentage is calculated per habit based on how many days you have completed it, and each habit can be deleted from the list.
+The goal page has the journey timeline and four tabs:
+
+- **Tree**: the whole goal as a tree (see below).
+- **Tasks**: an ordered list. Type a title and press Enter to add a task, drag to reorder, and ask the assistant to **Suggest more tasks**. A new goal with no tasks offers to break it down for you.
+- **Board**: drag tasks across To do, In progress, Done and Dropped.
+- **This week**: a habit grid for the goal's weekly habits, its overdue and due this week deadlines, and **Organize my week**, where the assistant picks what to do today and suggests changes to priorities, statuses or deadlines.
+
+Suggested tasks arrive as cards with a priority, a deadline or weekly days, and a Pomodoro estimate. Untick, rename or trim them, then add the ones you want.
 
 <p align="center">
-  <img src="./public/images/2.png" alt="Zendoro Habit Tracker page showing habits with a weekly Monday to Sunday completion grid and progress percentage" width="70%" />
+  <img src="./public/images/landing/tasks.jpg" alt="A goal's task list with suggested tasks below it, each with a priority, a deadline or weekly days, and a Pomodoro estimate" width="80%" />
 </p>
 
-### TODOs
-
-A drag and drop Kanban board with four columns: TODO, In Progress, Done, and Kill. Add a task with a title, an optional description, a due date, and a starting status, then drag cards between columns as work progresses. Each column shows a live count of how many tasks are in it.
-
 <p align="center">
-  <img src="./public/images/3.png" alt="Zendoro TODOs page with a new task form and a four column Kanban board (TODO, In Progress, Done, Kill) showing task cards with status, due date, and reminder count" width="70%" />
+  <img src="./public/images/landing/week.jpg" alt="This week tab with the assistant's list for today and a weekly habit grid" width="80%" />
 </p>
 
-### Reminder
+### Task Panel
 
-A calendar based reminder system. The header shows total, completed, today, and overdue counts at a glance. Pick a date on the calendar to see and manage the reminders for that day, and add new reminders with a title, description, date, time, and priority level (low, medium, or high). Reminders can also be linked to a specific task, so completing every linked reminder automatically marks the task as done.
+Clicking a task opens its panel on the right. The panel has its own link, so you can bookmark or share a task. In it you can:
+
+- Edit the title, status, priority and notes.
+- Build a **checklist**: add, check off, rename, reorder and delete items. Checking the last item marks the task done.
+- Set a **deadline** with a date, a time and when to be emailed: when it is due, or anywhere from 5 minutes to 2 days before.
+- Turn on **Repeat weekly**, pick the days, and check off this week's days.
+- Set a **focus** estimate in Pomodoros, see the sessions done so far, and start focus mode.
+- Ask the assistant to **Plan this task**: checklist steps, an estimate, a deadline and habit days, shown next to what the task has now.
 
 <p align="center">
-  <img src="./public/images/4.png" alt="Zendoro Reminder page with a monthly calendar, total, completed, today, and overdue badges, and a reminders list for the selected day" width="70%" />
+  <img src="./public/images/landing/task.jpg" alt="Task panel with status, priority, a checklist and a deadline with an email reminder" width="80%" />
 </p>
 
-### Goals
+### Focus Mode
 
-Goals let you tie together tasks, habits, and reminders under one target. Create a goal with a title, description, and target date, then link existing tasks, habits, and reminders to it. Zendoro calculates an overall progress percentage automatically from the linked items, and you can mark a goal as active, completed, or archived.
+A full-screen Pomodoro timer for one task, with its checklist beside it. It has three modes, Standard, Extended and Long run, each with adjustable focus, short break and long break lengths. A session that runs to the end counts toward the task. A skipped session saves its minutes without counting.
 
 <p align="center">
-  <img src="./public/images/8.png" alt="Zendoro Goals page listing goals with an overall progress bar and counts of linked tasks, habits, and reminders, plus edit, archive, and delete controls" width="65%" />
+  <img src="./public/images/landing/focus.jpg" alt="Focus mode with a 25 minute timer and the task's checklist beside it" width="80%" />
+</p>
+
+### Goal Tree
+
+The goal sits at the top with its tasks in a row below. Each task card shows its status, priority, progress, deadline, checklist count, this week's habit days and focus sessions. Open a task's parts to see its checklist, deadline, habit and focus as cards underneath, where you can check items off or start focus right in the tree. Drag to move around, pinch or Ctrl + scroll to zoom, and use **Expand all** to open every task. On phones the tree becomes an outline.
+
+<p align="center">
+  <img src="./public/images/landing/tree.jpg" alt="Goal tree with the goal at the top, five tasks below it, and one task opened into its checklist, deadline and focus cards" width="80%" />
 </p>
 
 ### AI Assistant
 
-A chat interface backed by Gemini function calling. Ask it things like whether you have any reminders before the end of the month, what your highest priority tasks are, or how consistent you have been with a habit, and it queries your real data through the API to answer. Responses render as formatted Markdown, including lists, code blocks, and links.
+Besides the buttons at each step, the **Assistant** button on a goal opens a chat about that goal. Each goal keeps its own conversation, which starts with a few suggested questions. Replies can include the same suggestion cards as the step buttons, and **Start over** clears the conversation.
 
 <p align="center">
-  <img src="./public/images/6.png" alt="Zendoro AI Assistant chat page, showing a user asking for their highest priority tasks and the assistant's Markdown formatted answer" width="70%" />
+  <img src="./public/images/landing/assistant.jpg" alt="Assistant chat suggesting four tasks for a goal, with an Add 4 tasks button" width="80%" />
 </p>
 
 ### Profile
 
-Shows your account information (name and email) and lets you upload or remove a profile picture. There is also a danger zone to permanently delete your account and all of its data, which requires re entering your password to confirm.
+Shows your name and email and lets you upload or remove a profile picture. A danger zone lets you permanently delete your account and all of its data, after re entering your password.
 
-<p align="center">
-  <img src="./public/images/9.png" alt="Zendoro Profile page showing a profile picture card with a change photo button, an account information card with name and email, and a danger zone with a delete account button" width="38%" />
-</p>
+### Accounts
+
+- **Sign up** with a name, email and password. Passwords need at least 8 characters with an uppercase letter, a lowercase letter, a number and a special character. A 6 digit code is emailed to you, and entering it on the **verify email** page activates the account and logs you in.
+- **Log in** with your email and password.
+- **Forgot password** emails a 6 digit reset code, and **reset password** takes that code and a new password. Both pages can resend the code.
 
 ## How the AI Assistant Works
 
-The assistant is built on Gemini's function calling feature. Instead of just generating text, the model can decide to call a defined function such as "get my tasks due this week" or "get my habit completion for this month," receive the real result from the API, and then use that result to write its final answer. This is what lets it answer questions grounded in your actual data instead of guessing.
+The assistant runs on Gemini, and it only ever suggests: nothing is saved until you accept a suggestion, and accepting it goes through the same endpoints as editing a task by hand.
+
+- **The step buttons** (sharpen a goal, break it into tasks, plan a task, organize the week) each have their own endpoint. Gemini answers with structured JSON that must match a schema, and the backend checks and cleans every answer before it reaches the app as suggestion cards.
+- **The chat** uses Gemini's function calling. The model can call `list_goals` to read your other goals, and `propose_tasks`, `propose_task_plan` and `propose_changes` to put suggestion cards in its reply. None of these tools write anything. Each message allows up to five rounds of tool calls, and the conversation is saved per goal.
 
 <p align="center">
-  <img src="./public/images/5.png" alt="Diagram of the Gemini function calling flow between the application and Gemini" width="60%" />
+  <img src="./public/images/gemini-function-calling.png" alt="Diagram of the Gemini function calling flow between the application and Gemini" width="60%" />
 </p>
 
 You can ask things like:
 
-- What are the highest priority tasks in my to do list within the first days of next month?
-- Do I have any reminders before the end of this month?
-- How well am I keeping my promises to my habits?
-- What meetings or tasks do I have today?
-- When am I usually most focused or distracted?
+- Break this goal into tasks.
+- What should I do today?
+- Plan the "Run a 10k" task.
+- Which tasks are overdue, and what should I move?
+- I can only work on this on weekends. Can you adjust my deadlines?
 
 ## Technical Stack
 
-- Three tier architecture and MVC pattern
-- Frontend: TypeScript, React, TanStack Router, Zustand, Tailwind CSS
-- Backend: Node.js (Express), Drizzle ORM
+- Three tier architecture, with an MVC backend
+- Frontend: TypeScript, React, TanStack Router, Zustand, Tailwind CSS, React Flow and d3-hierarchy for the goal tree, dnd-kit for drag and drop
+- Backend: Node.js (Express), Drizzle ORM, Gemini for the assistant
 - Database: PostgreSQL
-- Deployment: Docker for production
+- Hosting: Vercel for the frontend, AWS Amplify for the backend, Neon for the database
 
 ## Running Locally
 
-The `test-backend` folder contains a self contained mock backend (Express and Postgres, run with `docker compose up`) for local development, so you do not need the real backend or a production database to try out the app. It seeds a demo account on startup so every page in this README can be exercised locally.
+1. Install and start the app with `npm install` and `npm run dev`.
+2. Point it at a backend with `VITE_API_URL` in `.env.local`. Without it the app talks to the production backend.
+
+The `test-backend` folder contains a self contained mock backend (Express and Postgres), so you do not need the real backend or a production database to try out the app. `docker compose up` starts it on port 3001, so set `VITE_API_URL=http://localhost:3001`. It seeds a demo account with a few goals, tasks, habits, deadlines and focus sessions (see `test-backend/seed.js` for the login), and its assistant gives fixed answers, so no Gemini key is needed.
+
+Run the tests with `npm test`.
 
 ## Future Vision
 
 Ideas for where the app could go next:
 
-- Multiple integrations with different calendar providers
-- A dedicated reminder service
-- Email notifications sent ahead of task deadlines
+- Syncing deadlines with calendar providers such as Google Calendar and Outlook
+- Shared goals that friends or teammates work on together
+- Push notifications for habits and focus sessions on mobile
 - Real time voice assistance, not just text
 
 These take time and resources that are limited right now, since this is built alongside working and studying full time. Still, it is a solid starting point for a bigger vision.
