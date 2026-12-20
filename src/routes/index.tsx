@@ -12,6 +12,7 @@ import {
   ListTodo,
   Network,
   Repeat,
+  Smartphone,
   Sparkles,
   Target,
   Timer,
@@ -121,8 +122,8 @@ const showcaseItems: ShowcaseItem[] = [
     icon: Trophy,
     title: "Your goals",
     description: "Every goal with its progress ring and the next step to take.",
-    image: "/images/landing/goals.jpg",
-    alt: "Zendoro goals page with three goal cards, each showing a progress ring, a due date, tasks done and the next step",
+    image: "/images/screenshots/goals.png",
+    alt: "Zendoro goals page with four goal cards, each showing a progress ring, a due date, tasks done and the next step",
   },
   {
     icon: Target,
@@ -130,7 +131,7 @@ const showcaseItems: ShowcaseItem[] = [
     step: "goal",
     description:
       "Say what you want and why. The assistant can suggest a sharper title, a finish line and a date.",
-    image: "/images/landing/goal-new.jpg",
+    image: "/images/screenshots/goal-new.png",
     alt: "New goal form with the assistant's suggestions for the title, the reason, what done looks like and a target date",
   },
   {
@@ -139,8 +140,8 @@ const showcaseItems: ShowcaseItem[] = [
     step: "tasks",
     description:
       "Add tasks yourself or ask for suggestions, then untick or edit any of them before adding.",
-    image: "/images/landing/tasks.jpg",
-    alt: "A goal's task list with suggested tasks below it, each with a priority, a deadline or weekly days, and a Pomodoro estimate",
+    image: "/images/screenshots/tasks-ai.png",
+    alt: "Six suggested tasks for a goal, each with a priority, a deadline or weekly days, and a Pomodoro estimate, above an Add 6 tasks button",
   },
   {
     icon: ListChecks,
@@ -148,7 +149,7 @@ const showcaseItems: ShowcaseItem[] = [
     step: "plan",
     description:
       "Each task gets a checklist, a deadline with an email reminder, a weekly habit and a focus estimate.",
-    image: "/images/landing/task.jpg",
+    image: "/images/screenshots/task.png",
     alt: "Task panel with status, priority, a checklist and a deadline with an email reminder",
   },
   {
@@ -157,7 +158,7 @@ const showcaseItems: ShowcaseItem[] = [
     step: "focus",
     description:
       "A full-screen Pomodoro timer for one task, with its checklist beside it.",
-    image: "/images/landing/focus.jpg",
+    image: "/images/screenshots/focus.png",
     alt: "Focus mode with a 25 minute timer and the task's checklist beside it",
   },
   {
@@ -166,24 +167,31 @@ const showcaseItems: ShowcaseItem[] = [
     step: "track",
     description:
       "This week shows the goal's habits and deadlines, and the assistant picks what to do today.",
-    image: "/images/landing/week.jpg",
-    alt: "This week tab with the assistant's list for today and a weekly habit grid",
+    image: "/images/screenshots/week-organize.png",
+    alt: "This week tab with the assistant's list for today above a weekly habit grid and the week's deadlines",
   },
   {
     icon: Network,
     title: "See the whole tree",
     description:
       "The goal on top, its tasks below, and each task's checklist, deadline and focus underneath.",
-    image: "/images/landing/tree.jpg",
-    alt: "Goal tree with the goal at the top, five tasks below it, and one task opened into its checklist, deadline and focus cards",
+    image: "/images/screenshots/tree.png",
+    alt: "Goal tree with the goal at the top, four tasks below it, and one task opened into its checklist, deadline and focus cards",
   },
   {
     icon: Sparkles,
     title: "Ask the assistant",
     description:
       "Chat about a goal. Suggestions arrive as cards you can edit, and nothing is saved until you add them.",
-    image: "/images/landing/assistant.jpg",
+    image: "/images/screenshots/assistant.png",
     alt: "Assistant chat suggesting four tasks for a goal, with an Add 4 tasks button",
+  },
+  {
+    icon: Smartphone,
+    title: "On your phone",
+    description: "The same goals, tree and timer, laid out for a small screen.",
+    image: "/images/screenshots/mobile.webp",
+    alt: "Three phone screens: the goals list, a goal with its tree as an outline, and focus mode",
   },
 ];
 
@@ -335,9 +343,12 @@ function Hero() {
             aria-hidden="true"
           />
           <img
-            src="/images/landing/hero.jpg"
-            alt="A Zendoro goal page: the goal's progress ring, its five journey steps, and the goal tree with its tasks"
-            className="w-full rounded-xl border border-white/10"
+            src="/images/screenshots/hero.png"
+            alt="A Zendoro goal page: the goal's progress ring, its five journey steps, and the goal tree with one task opened into its checklist, deadline and focus"
+            width={2560}
+            height={1600}
+            fetchPriority="high"
+            className="h-auto w-full rounded-xl border border-white/10"
           />
         </div>
       </motion.div>
@@ -526,6 +537,7 @@ function FeatureShowcase({
                   key={current.image}
                   src={current.image}
                   alt={current.alt}
+                  decoding="async"
                   initial={{ opacity: 0, scale: 0.96 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.96 }}
