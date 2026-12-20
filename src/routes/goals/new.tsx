@@ -17,7 +17,7 @@ export const Route = createFileRoute("/goals/new")({
   },
 });
 
-const EXAMPLES = ["Run a half marathon", "Pass the German B1 exam", "Launch my portfolio site"];
+const EXAMPLES = ["Run a half marathon", "Learn Spanish to A2", "Launch my portfolio site"];
 
 function NewGoalPage() {
   useDocumentTitle("New goal");

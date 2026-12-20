@@ -595,7 +595,7 @@ app.put("/user/timezone", auth, route(async (req, res) => {
 app.get("/timer", auth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      "SELECT * FROM timer_modes WHERE user_id = $1",
+      "SELECT * FROM timer_modes WHERE user_id = $1 ORDER BY id",
       [req.userId]
     );
     res.json(
@@ -760,7 +760,9 @@ function cannedOrganize(tree) {
     changes.push({ taskId: idle.id, taskTitle: idle.title, status: "In Progress", reason: "High priority and not started yet.", current: current(idle) });
   }
   return {
-    summary: `${open.length} open task${open.length === 1 ? "" : "s"}${overdue.length ? `, ${overdue.length} overdue` : ""}. Clear the late ones first, then keep the habits going.`,
+    summary: overdue.length
+      ? `${open.length} open task${open.length === 1 ? "" : "s"}, ${overdue.length} overdue. Clear the late ones first, then keep the habits going.`
+      : `${open.length} open task${open.length === 1 ? "" : "s"} and nothing late. Keep the habits going and move one task forward today.`,
     focusToday: ranked.slice(0, 3).map((t) => ({ taskId: t.id, taskTitle: t.title, reason: overdue.includes(t) ? "It's overdue." : `Priority ${t.priority}.` })),
     changes,
   };

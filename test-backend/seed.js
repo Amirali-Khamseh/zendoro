@@ -303,14 +303,14 @@ async function seedDemoUser() {
     targetDate: isoDate(daysFromNow(45)),
     position: 0,
   });
-  const dashboard = await task(ship, "Dashboard analytics", {
-    description: "Charts and KPI cards for the overview page",
+  const dashboard = await task(ship, "Onboarding tour", {
+    description: "Walk new users through creating their first goal",
     status: "In Progress",
     priority: "high",
     dueAt: dueIn(5),
     remindBefore: 60,
     estimate: 8,
-    todos: [["Pick chart library", true], ["Task status chart", true], "Weekly habit chart", "Empty states"],
+    todos: [["Write the copy", true], ["Step highlight component", true], "Skip and resume", "Empty states"],
   });
   const tests = await task(ship, "Write unit tests", {
     status: "Done",
@@ -321,7 +321,7 @@ async function seedDemoUser() {
     priority: "medium",
     dueAt: dueIn(12),
     estimate: 6,
-    todos: ["Sidebar overlay", "Goal tree outline view", "Focus mode"],
+    todos: ["Top bar menu", "Goal tree outline view", "Focus mode"],
   });
   await task(ship, "Dark mode toggle", { priority: "low" });
   await task(ship, "Build native mobile app", { status: "Kill", description: "Deprioritized" });
@@ -348,9 +348,9 @@ async function seedDemoUser() {
   });
 
   // Goal 3: learning.
-  const german = await goal("Pass German B1", {
-    description: "DTZ exam",
-    why: "Needed for permanent residency.",
+  const german = await goal("Learn Spanish to A2", {
+    description: "Hold a simple conversation",
+    why: "To get by on next summer's trip to Spain.",
     color: "#f59e0b",
     targetDate: isoDate(daysFromNow(120)),
     position: 2,
@@ -360,21 +360,40 @@ async function seedDemoUser() {
     estimate: 20,
     habit: { thisWeek: [0, 1, 3] },
   });
-  await task(german, "Book the exam", {
+  await task(german, "Book a conversation class", {
     priority: "high",
     dueAt: dueIn(2, 10),
     remindBefore: 120,
-    todos: ["Find test centre", "Pay the fee"],
+    todos: ["Compare schools", "Pick a weekly slot"],
   });
   await task(german, "Finish textbook chapter 5", {
     todos: [["Reading", true], "Grammar exercises", "Listening"],
   });
 
+  // Goal 4: a side project, just getting going.
+  const site = await goal("Launch my portfolio site", {
+    why: "So recruiters see my work, not just a CV.",
+    color: "#a78bfa",
+    targetDate: isoDate(daysFromNow(30)),
+    position: 3,
+  });
+  await task(site, "Pick a domain", { status: "Done", priority: "high", todos: [["Shortlist three names", true], ["Buy it", true]] });
+  const about = await task(site, "Write the About page", {
+    status: "In Progress",
+    priority: "high",
+    dueAt: dueIn(4, 18),
+    remindBefore: 60,
+    estimate: 3,
+    todos: [["Draft the intro", true], "Add a photo", "Link my projects"],
+  });
+  await task(site, "Case study for each project", { estimate: 6, todos: ["Zendoro", "Weather app", "CLI tool"] });
+  await task(site, "Deploy to Vercel", { priority: "medium", dueAt: dueIn(14, 12), remindBefore: 1440 });
+
   // General: what isn't filed under a goal (an overdue item included).
   const general = await goal("General", {
     description: "Tasks that are not filed under a goal yet.",
     isGeneral: true,
-    position: 3,
+    position: 4,
   });
   await task(general, "Submit expense report", { priority: "high", dueAt: dueIn(-3), remindBefore: 0 });
   await task(general, "Call dentist", { priority: "low", dueAt: dueIn(1, 9), remindBefore: 30 });
@@ -383,6 +402,7 @@ async function seedDemoUser() {
   for (const daysAgo of [0, 0, 0, 1, 1, 2, 4]) await focus(dashboard, daysAgo);
   await focus(tests, 3, 45, "Extended");
   for (const daysAgo of [0, 1, 2, 3]) await focus(vocab, daysAgo, 25);
+  for (const daysAgo of [1, 2]) await focus(about, daysAgo, 25);
 
   await pool.query(`
     INSERT INTO timer_modes (name, focus_time, short_break, long_break, user_id) VALUES

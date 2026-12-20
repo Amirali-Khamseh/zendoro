@@ -9,7 +9,7 @@ It is built as a three tier application using TypeScript, React, Node (Express),
 Production: https://zendoro-delta.vercel.app/
 
 <p align="center">
-  <img src="./public/images/landing/hero.jpg" alt="A Zendoro goal page: the goal's progress ring, its five journey steps, and the goal tree with its tasks" width="80%" />
+  <img src="./public/images/screenshots/hero.png" alt="A Zendoro goal page: the goal's progress ring, its five journey steps, and the goal tree with one task opened into its checklist, deadline and focus" width="100%" />
 </p>
 
 ## How It Works
@@ -30,18 +30,25 @@ The app has a slim top bar with **Goals** and an account menu (Profile and Log o
 
 ### Your Goals
 
-The first page after logging in. Every goal shows its progress ring, its due date, how many tasks are done, and the next step to take. A **General** goal at the bottom holds tasks that are not filed under a goal, for example the tasks of a goal you deleted while keeping them.
+The first page after logging in. Every goal shows its progress ring, its due date, how many tasks are done, and the next step to take. A **General** goal at the bottom holds tasks that are not filed under a goal, for example the tasks of a goal you deleted while keeping them. A new account starts on a welcome screen that shows the five steps and a **Choose your goal** button.
 
-<p align="center">
-  <img src="./public/images/landing/goals.jpg" alt="Zendoro goals page with three goal cards, each showing a progress ring, a due date, tasks done and the next step" width="80%" />
-</p>
+<table>
+  <tr>
+    <td width="50%"><img src="./public/images/screenshots/goals.png" alt="Zendoro goals page with four goal cards, each showing a progress ring, a due date, tasks done and the next step" width="100%" /></td>
+    <td width="50%"><img src="./public/images/screenshots/first-goal.png" alt="Welcome screen for a new account with the five journey steps and a Choose your goal button" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center">Your goals</td>
+    <td align="center">The first visit</td>
+  </tr>
+</table>
 
 ### Choose Your Goal
 
 A short form for a new goal: what you want to achieve, why it matters, what done looks like, a target date and a color. **Help me sharpen this** asks the assistant for a clearer title, a reason, a finish line and a date, plus a few questions worth thinking about. You can use each suggestion on its own or all of them at once.
 
 <p align="center">
-  <img src="./public/images/landing/goal-new.jpg" alt="New goal form with the assistant's suggestions for the title, the reason, what done looks like and a target date" width="80%" />
+  <img src="./public/images/screenshots/goal-new.png" alt="New goal form with the assistant's suggestions for the title, the reason, what done looks like and a target date, plus two questions worth thinking about" width="100%" />
 </p>
 
 ### Inside a Goal
@@ -53,14 +60,27 @@ The goal page has the journey timeline and four tabs:
 - **Board**: drag tasks across To do, In progress, Done and Dropped.
 - **This week**: a habit grid for the goal's weekly habits, its overdue and due this week deadlines, and **Organize my week**, where the assistant picks what to do today and suggests changes to priorities, statuses or deadlines.
 
+<table>
+  <tr>
+    <td width="50%"><img src="./public/images/screenshots/tasks.png" alt="A goal's task list with priorities, deadlines, checklist counts and focus sessions on each task" width="100%" /></td>
+    <td width="50%"><img src="./public/images/screenshots/board.png" alt="Board tab with the goal's tasks in To do, In progress, Done and Dropped columns" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center">Tasks</td>
+    <td align="center">Board</td>
+  </tr>
+</table>
+
 Suggested tasks arrive as cards with a priority, a deadline or weekly days, and a Pomodoro estimate. Untick, rename or trim them, then add the ones you want.
 
 <p align="center">
-  <img src="./public/images/landing/tasks.jpg" alt="A goal's task list with suggested tasks below it, each with a priority, a deadline or weekly days, and a Pomodoro estimate" width="80%" />
+  <img src="./public/images/screenshots/tasks-ai.png" alt="Six suggested tasks for a goal, each with a priority, a deadline or weekly days, and a Pomodoro estimate, above an Add 6 tasks button" width="100%" />
 </p>
 
+**Organize my week** sums up the goal, lists what to do today, and shows the week's habits and deadlines underneath.
+
 <p align="center">
-  <img src="./public/images/landing/week.jpg" alt="This week tab with the assistant's list for today and a weekly habit grid" width="80%" />
+  <img src="./public/images/screenshots/week-organize.png" alt="This week tab with the assistant's list for today above a weekly habit grid and the week's deadlines" width="100%" />
 </p>
 
 ### Task Panel
@@ -75,15 +95,26 @@ Clicking a task opens its panel on the right. The panel has its own link, so you
 - Ask the assistant to **Plan this task**: checklist steps, an estimate, a deadline and habit days, shown next to what the task has now.
 
 <p align="center">
-  <img src="./public/images/landing/task.jpg" alt="Task panel with status, priority, a checklist and a deadline with an email reminder" width="80%" />
+  <img src="./public/images/screenshots/task.png" alt="Task panel with status, priority, notes, a checklist and a deadline with an email reminder" width="100%" />
 </p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="./public/images/screenshots/task-habit.png" alt="Weekly habit section of a task panel with Monday, Wednesday and Friday picked and this week's days checked off" width="100%" /></td>
+    <td width="50%"><img src="./public/images/screenshots/task-plan.png" alt="Suggested plan for a task with checklist steps and an estimate, above the task's current checklist" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center">A weekly habit</td>
+    <td align="center">Plan this task</td>
+  </tr>
+</table>
 
 ### Focus Mode
 
 A full-screen Pomodoro timer for one task, with its checklist beside it. It has three modes, Standard, Extended and Long run, each with adjustable focus, short break and long break lengths. A session that runs to the end counts toward the task. A skipped session saves its minutes without counting.
 
 <p align="center">
-  <img src="./public/images/landing/focus.jpg" alt="Focus mode with a 25 minute timer and the task's checklist beside it" width="80%" />
+  <img src="./public/images/screenshots/focus.png" alt="Focus mode with a running 25 minute timer and the task's checklist and focus total beside it" width="100%" />
 </p>
 
 ### Goal Tree
@@ -91,7 +122,7 @@ A full-screen Pomodoro timer for one task, with its checklist beside it. It has 
 The goal sits at the top with its tasks in a row below. Each task card shows its status, priority, progress, deadline, checklist count, this week's habit days and focus sessions. Open a task's parts to see its checklist, deadline, habit and focus as cards underneath, where you can check items off or start focus right in the tree. Drag to move around, pinch or Ctrl + scroll to zoom, and use **Expand all** to open every task. On phones the tree becomes an outline.
 
 <p align="center">
-  <img src="./public/images/landing/tree.jpg" alt="Goal tree with the goal at the top, five tasks below it, and one task opened into its checklist, deadline and focus cards" width="80%" />
+  <img src="./public/images/screenshots/tree.png" alt="Goal tree with the goal at the top, four tasks below it, and one task opened into its checklist, deadline and focus cards" width="100%" />
 </p>
 
 ### AI Assistant
@@ -99,7 +130,15 @@ The goal sits at the top with its tasks in a row below. Each task card shows its
 Besides the buttons at each step, the **Assistant** button on a goal opens a chat about that goal. Each goal keeps its own conversation, which starts with a few suggested questions. Replies can include the same suggestion cards as the step buttons, and **Start over** clears the conversation.
 
 <p align="center">
-  <img src="./public/images/landing/assistant.jpg" alt="Assistant chat suggesting four tasks for a goal, with an Add 4 tasks button" width="80%" />
+  <img src="./public/images/screenshots/assistant.png" alt="Assistant chat suggesting four tasks for a goal, with an Add 4 tasks button" width="100%" />
+</p>
+
+### On Your Phone
+
+Every screen works on a phone. The journey shows as numbered steps with the current one named, the goal tree becomes an outline you can open task by task, the task panel fills the screen, and focus mode puts the checklist under the timer.
+
+<p align="center">
+  <img src="./public/images/screenshots/mobile.webp" alt="Three phone screens: the goals list, a goal with its tree as an outline, and focus mode" width="100%" />
 </p>
 
 ### Profile
