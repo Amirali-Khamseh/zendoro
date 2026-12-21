@@ -32,6 +32,27 @@ test.describe("focus mode", () => {
     await press(page, page.getByRole("link", { name: `Back to ${goal.title}` }), touch);
     await expect(page).toHaveURL(new RegExp(`/goals/${goal.id}`));
   });
+
+  test("keeps counting while the tab is in the background", async ({ page, fresh, signIn, touch }) => {
+    const { goal, tasks } = await seedStressGoal(fresh);
+    await signIn(fresh);
+    await page.clock.install();
+    await page.goto(`/goals/${goal.id}/tasks/${tasks[0].id}/focus`);
+    await expect(page.getByText("25:00")).toBeVisible();
+    await press(page, page.getByRole("button", { name: "Start", exact: true }), touch);
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+
+    // A background tab gets its timers slowed down or frozen (iOS Safari
+    // freezes them). fastForward jumps the clock and fires each due timer at
+    // most once, like a tab that was hidden and then shown again.
+    await page.clock.fastForward("10:00");
+    await expect(page.getByText(/^(14:5\d|15:00)$/)).toBeVisible();
+
+    // The session runs out while hidden: it counts, and the break comes next.
+    await page.clock.fastForward("16:00");
+    await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible();
+    await expect(page.getByText("1 session · 25 min")).toBeVisible();
+  });
 });
 
 test.describe("profile", () => {

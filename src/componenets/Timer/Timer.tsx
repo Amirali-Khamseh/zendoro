@@ -17,7 +17,10 @@ type Props = {
 };
 
 /** What ended the last focus session, for saving it once the count has moved on. */
-type EndedFocus = { completed: boolean; actualMs: number };
+type EndedFocus = { completed: boolean; actualMs: number; endedAt: Date };
+
+/** How often the display refreshes while running. Time itself comes from the clock. */
+const TICK_MS = 250;
 
 export function Timer({ initialTime, taskId, goalId }: Props) {
   const { currentMode, fetchFocusSessionCount } = useModeStore() as {
@@ -37,8 +40,11 @@ export function Timer({ initialTime, taskId, goalId }: Props) {
     "focus" | "longBreak" | "shortBreak"
   >("focus");
 
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const isRunningRef = useRef(false);
+  // When the running session ends, by the clock (ms since epoch); null when
+  // paused. The time left is worked out from it, never added up tick by tick,
+  // because a browser slows or stops timers in a background tab.
+  const endsAtRef = useRef<number | null>(null);
   const logFocusSession = useGoalTreeStore((s) => s.logFocusSession);
   // When the current focus session first started, and how the last one ended.
   const focusStartedAt = useRef<Date | null>(null);
@@ -59,40 +65,46 @@ export function Timer({ initialTime, taskId, goalId }: Props) {
     }
   }, [currentMode, focusTime, initialTime, timeLeft]);
   useEffect(() => {
-    if (isRunning) {
-      intervalRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 100) {
-            clearInterval(intervalRef.current!);
-            setIsRunning(false);
+    if (!isRunning) return;
 
-            if (currentSessionType === "focus") {
-              endedFocus.current = { completed: true, actualMs: focusTime };
-              const newCount = focusSessionCount + 1;
-              setFocusSessionCount(newCount);
-
-              if (newCount % 4 === 0) {
-                setTimeLeft(longBreak);
-                setCurrentSessionType("longBreak");
-              } else {
-                setTimeLeft(shortBreak);
-                setCurrentSessionType("shortBreak");
-              }
-            } else {
-              setTimeLeft(focusTime);
-              setCurrentSessionType("focus");
-            }
-            return 0;
-          }
-          return prev - 100;
-        });
-      }, 100);
-    }
-
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
+    const tick = () => {
+      const endsAt = endsAtRef.current;
+      if (endsAt === null) return;
+      const remaining = endsAt - Date.now();
+      if (remaining > 0) {
+        setTimeLeft(remaining);
+        return;
       }
+
+      // The session ran out, maybe while the tab was in the background.
+      endsAtRef.current = null;
+      isRunningRef.current = false;
+      setIsRunning(false);
+      if (currentSessionType === "focus") {
+        endedFocus.current = { completed: true, actualMs: focusTime, endedAt: new Date(endsAt) };
+        const newCount = focusSessionCount + 1;
+        setFocusSessionCount(newCount);
+
+        if (newCount % 4 === 0) {
+          setTimeLeft(longBreak);
+          setCurrentSessionType("longBreak");
+        } else {
+          setTimeLeft(shortBreak);
+          setCurrentSessionType("shortBreak");
+        }
+      } else {
+        setTimeLeft(focusTime);
+        setCurrentSessionType("focus");
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, TICK_MS);
+    // Timers are throttled while the tab is hidden: catch up the moment it's back.
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", tick);
     };
   }, [
     isRunning,
@@ -131,7 +143,7 @@ export function Timer({ initialTime, taskId, goalId }: Props) {
       plannedMinutes: Math.max(1, Math.round(focusTime / 60000)),
       actualMinutes,
       startedAt,
-      endedAt: new Date(),
+      endedAt: ended.endedAt,
       completed: ended.completed,
     }).then(() => fetchFocusSessionCount?.());
     // Runs when the count moves on; the other values are read at that moment.
@@ -145,24 +157,30 @@ export function Timer({ initialTime, taskId, goalId }: Props) {
       focusStartedAt.current = new Date();
     }
   };
-  const toggleTimerState = () => {
-    const next = !isRunningRef.current;
-    if (next) markFocusStart();
-    isRunningRef.current = next;
-    setIsRunning(next);
-  };
+  /** The exact time left now: from the clock while running. */
+  const currentTimeLeft = () =>
+    endsAtRef.current === null ? timeLeft : Math.max(0, endsAtRef.current - Date.now());
+
   const start = () => {
     if (!isRunningRef.current) {
       markFocusStart();
+      endsAtRef.current = Date.now() + timeLeft;
       isRunningRef.current = true;
       setIsRunning(true);
     }
   };
   const pause = () => {
+    setTimeLeft(currentTimeLeft());
+    endsAtRef.current = null;
     isRunningRef.current = false;
     setIsRunning(false);
   };
+  const toggleTimerState = () => {
+    if (isRunningRef.current) pause();
+    else start();
+  };
   const reset = () => {
+    endsAtRef.current = null;
     isRunningRef.current = false;
     setIsRunning(false);
     if (currentSessionType === "focus") {
@@ -175,8 +193,10 @@ export function Timer({ initialTime, taskId, goalId }: Props) {
     }
   };
   const handleSkip = () => {
+    const left = currentTimeLeft();
+    endsAtRef.current = null;
     if (isInFocusSession) {
-      endedFocus.current = { completed: false, actualMs: focusTime - timeLeft };
+      endedFocus.current = { completed: false, actualMs: focusTime - left, endedAt: new Date() };
       const newCount = focusSessionCount + 1;
       setFocusSessionCount(newCount);
 
