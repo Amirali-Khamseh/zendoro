@@ -57,7 +57,7 @@ export function GoalRing({
           style={{ fontSize: size * 0.26 }}
         >
           {clamped}
-          <span className="text-white/50" style={{ fontSize: size * 0.16 }}>
+          <span className="text-white/50" style={{ fontSize: Math.max(11, size * 0.16) }}>
             %
           </span>
         </span>

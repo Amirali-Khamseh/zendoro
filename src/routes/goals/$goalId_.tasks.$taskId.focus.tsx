@@ -88,9 +88,9 @@ function FocusMode() {
   } else {
     const done = task.status === "Done";
     body = (
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <div className="flex flex-col items-center gap-4">
-          <div className="text-center">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div className="flex min-w-0 flex-col items-center gap-4">
+          <div className="min-w-0 max-w-full text-center">
             <p className="mb-1 flex items-center justify-center gap-1.5 text-xs uppercase tracking-wider text-white/45">
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: goalColor(tree) }} />
               {tree.title}
@@ -107,7 +107,7 @@ function FocusMode() {
           <StatusHeader />
         </div>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           <section className="rounded-xl border border-white/10 bg-white/5 p-4">
             <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/55">
               <ListChecks className="h-4 w-4 text-white/40" /> Checklist

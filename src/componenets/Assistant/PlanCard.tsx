@@ -106,7 +106,7 @@ export function PlanCard({
                     setSteps((list) => list.map((s) => (s.key === step.key ? { ...s, title: e.target.value } : s)))
                   }
                   aria-label="Checklist step"
-                  className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-sm text-white outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-sky-400/40"
+                  className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-base text-white md:text-sm outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-sky-400/40"
                 />
               </li>
             ))}

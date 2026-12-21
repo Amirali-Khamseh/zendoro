@@ -233,7 +233,7 @@ export function AssistantPanel({
             </DialogPrimitive.Close>
           </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
+          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 [overflow-wrap:anywhere]" aria-live="polite">
             {loadError && <AssistError message={loadError} onRetry={load} />}
             {!messages && !loadError && <Thinking label="Loading the conversation…" />}
 
@@ -340,7 +340,7 @@ export function AssistantPanel({
                 placeholder="Ask about this goal…"
                 aria-label="Message to the assistant"
                 className={cn(
-                  "max-h-36 min-h-10 flex-1 resize-none border-white/15 bg-white/5 text-sm text-white placeholder:text-white/35",
+                  "max-h-36 min-h-10 flex-1 resize-none border-white/15 bg-white/5 text-base text-white placeholder:text-white/35 md:text-sm",
                   "focus-visible:border-violet-400/60 focus-visible:ring-violet-400/20",
                 )}
               />

@@ -76,7 +76,7 @@ export function GoalNode({ data }: NodeProps<Node<GoalNodeData, "goal">>) {
       >
         <GoalRing percent={percent} size={60} stroke={6} />
         <span className="min-w-0 flex-1">
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color }}>
+          <span className="block text-[11px] font-semibold uppercase tracking-[0.14em]" style={{ color }}>
             Goal
           </span>
           <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-white">{goal.title}</span>
@@ -179,7 +179,7 @@ export function TaskNode({ data }: NodeProps<Node<TaskNodeData, "task">>) {
                 style={{ width: `${percent}%` }}
               />
             </span>
-            <span className="w-7 text-right text-[10px] font-medium text-white/50">{percent}%</span>
+            <span className="w-8 text-right text-[11px] font-medium text-white/50">{percent}%</span>
           </span>
         )}
 
@@ -213,7 +213,7 @@ export function TaskNode({ data }: NodeProps<Node<TaskNodeData, "task">>) {
           onClick={() => toggleTask(task.id)}
           aria-expanded={expanded}
           aria-label={expanded ? `Hide the parts of ${task.title}` : `Show the parts of ${task.title}`}
-          className="absolute -bottom-3 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#111b30] px-2.5 text-[10px] font-medium text-white/70 transition-colors hover:border-sky-400/50 hover:text-white"
+          className="absolute -bottom-3 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#111b30] px-2.5 text-[11px] font-medium text-white/70 transition-colors hover:border-sky-400/50 hover:text-white"
         >
           {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           {expanded ? "Hide" : `${facets.length} ${facets.length === 1 ? "part" : "parts"}`}

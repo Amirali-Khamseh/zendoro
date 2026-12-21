@@ -209,7 +209,7 @@ export function Timer({ initialTime, taskId, goalId }: Props) {
           {formatTime(timeLeft)}
         </h1>
 
-        <div className="flex gap-0.5 sm:gap-2 justify-center w-full flex-wrap max-w-full px-1">
+        <div className="flex gap-3 justify-center w-full flex-wrap max-w-full px-1">
           {isRunning ? (
             <TimerButtons type="pause" onClick={pause} />
           ) : (
@@ -249,14 +249,14 @@ export function Timer({ initialTime, taskId, goalId }: Props) {
 
           {/* Row with labels */}
           <div className="flex justify-between w-full mt-0.5 sm:mt-2 px-0 sm:px-6 max-w-full overflow-hidden">
-            <span className="text-white text-[8px] sm:text-xs font-medium capitalize truncate max-w-[35%] leading-tight">
+            <span className="text-white text-[11px] sm:text-xs font-medium capitalize truncate max-w-[35%] leading-tight">
               {currentSessionType === "longBreak"
                 ? "Long Break"
                 : currentSessionType === "shortBreak"
                   ? "Short Break"
                   : "Focus"}
             </span>
-            <span className="text-white/60 text-[8px] sm:text-xs font-light truncate max-w-[35%] text-right leading-tight">
+            <span className="text-white/60 text-[11px] sm:text-xs font-light truncate max-w-[35%] text-right leading-tight">
               {nextSessionInfo.label}
             </span>
           </div>

@@ -20,7 +20,7 @@ interface TaskMenuProps {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="px-1 py-1.5">
-      <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">
+      <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/40">
         {title}
       </p>
       {children}

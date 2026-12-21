@@ -41,7 +41,7 @@ function NoteField({ value, onChange, placeholder }: { value: string; onChange: 
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       aria-label="A note for the assistant (optional)"
-      className={cn(fieldClass, "h-9 min-w-0 flex-1 text-sm")}
+      className={cn(fieldClass, "h-9 min-w-0 flex-1 text-base md:text-sm")}
     />
   );
 }

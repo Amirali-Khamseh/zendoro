@@ -151,7 +151,7 @@ function GoalHeader({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <h1 className="text-xl font-bold text-white md:text-2xl">{tree.title}</h1>
+            <h1 className="min-w-0 break-words text-xl font-bold text-white hyphens-auto md:text-2xl">{tree.title}</h1>
             {!tree.isGeneral && (
               <div className="flex shrink-0 items-center">
                 <Button
@@ -185,9 +185,9 @@ function GoalHeader({
             </p>
           ) : (
             <>
-              {tree.why && <p className="mt-1 text-sm text-white/60">{tree.why}</p>}
+              {tree.why && <p className="mt-1 break-words text-sm text-white/60">{tree.why}</p>}
               {tree.description && (
-                <p className="mt-1 text-xs text-white/45">
+                <p className="mt-1 break-words text-xs text-white/45">
                   <span className="text-white/60">Done looks like:</span> {tree.description}
                 </p>
               )}
@@ -343,8 +343,10 @@ function GoalWorkspace() {
     );
   }
 
+  // On phones the four tabs share the full width (icons go on the narrowest
+  // screens); from sm up they size to their labels.
   const tabClass =
-    "gap-1.5 px-3 text-white/60 data-[state=active]:bg-white/15 data-[state=active]:text-white";
+    "gap-1.5 px-1.5 text-white/60 data-[state=active]:bg-white/15 data-[state=active]:text-white max-[359px]:[&>svg]:hidden sm:flex-none sm:px-3";
 
   return (
     <div className="mx-auto max-w-5xl p-4 md:p-6">
@@ -363,7 +365,7 @@ function GoalWorkspace() {
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <TabsList className="h-10 border border-white/10 bg-white/5">
+          <TabsList className="h-10 w-full border border-white/10 bg-white/5 sm:w-auto">
             <TabsTrigger value="tree" className={tabClass}>
               <Network className="h-4 w-4" /> Tree
             </TabsTrigger>

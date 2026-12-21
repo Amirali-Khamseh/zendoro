@@ -91,7 +91,7 @@ function NotesField({ task }: { task: GoalTask }) {
         maxLength={2000}
         rows={2}
         aria-label="Task notes"
-        className={cn(fieldClass, "min-h-[60px] resize-y text-sm")}
+        className={cn(fieldClass, "min-h-[60px] resize-y text-base md:text-sm")}
       />
       {unsafe && <p className="mt-1 text-xs text-red-300">Remove HTML or script-like text.</p>}
     </div>

@@ -98,7 +98,7 @@ function GoalsPage() {
     return (
       <div className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
         <Skeleton className="h-10 w-48 bg-white/10" />
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-28 rounded-xl bg-white/10" />
           ))}
@@ -132,7 +132,7 @@ function GoalsPage() {
       {!hasOwnGoals && <StartHere />}
 
       {active.length > 0 && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {active.map((goal) => (
             <GoalCard
               key={goal.id}
@@ -174,7 +174,7 @@ function GoalsPage() {
             Archived ({archived.length})
           </button>
           {showArchived && (
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
               {archived.map((goal) => (
                 <GoalCard
                   key={goal.id}

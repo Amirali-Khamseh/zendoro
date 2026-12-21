@@ -89,7 +89,7 @@ export function TopBar() {
   return (
     <header className="relative z-30 shrink-0 border-b border-white/10 bg-[#00091d]/80 backdrop-blur-md">
       <div className="flex h-14 items-center gap-4 px-4 md:gap-6 md:px-6">
-        <Link to={signedIn ? "/goals" : "/"} aria-label="Zendoro home" className="shrink-0">
+        <Link to={signedIn ? "/goals" : "/"} aria-label="Zendoro home" className="flex h-10 shrink-0 items-center">
           <img src="/logo.svg" alt="" className="h-5 w-auto brightness-0 invert md:h-6" />
         </Link>
 
