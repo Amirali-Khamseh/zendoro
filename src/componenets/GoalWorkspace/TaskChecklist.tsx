@@ -89,7 +89,7 @@ function TodoRow({ task, todo, compact }: { task: GoalTask; todo: TaskTodo; comp
               setEditing(false);
             }
           }}
-          className={cn(fieldClass, "h-7 text-sm")}
+          className={cn(fieldClass, "h-7 text-base md:text-sm")}
           aria-label="Item title"
         />
       ) : (
@@ -114,7 +114,7 @@ function TodoRow({ task, todo, compact }: { task: GoalTask; todo: TaskTodo; comp
           type="button"
           disabled={!saved}
           onClick={() => deleteTodo(task.goalId, task.id, todo.id)}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-white/30 opacity-100 hover:bg-white/10 hover:text-red-300 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-white/30 opacity-100 hover:bg-white/10 hover:text-red-300 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:focus-visible:opacity-100"
           aria-label={`Delete ${todo.title}`}
         >
           <X className="h-3.5 w-3.5" />
@@ -189,7 +189,7 @@ export function TaskChecklist({ task, compact }: { task: GoalTask; compact?: boo
           placeholder={task.todos.length ? "Add an item" : "Add the first step, then press Enter"}
           maxLength={200}
           aria-label="New checklist item"
-          className={cn(fieldClass, "h-8 border-transparent bg-transparent text-sm focus-visible:bg-white/5")}
+          className={cn(fieldClass, "h-8 border-transparent bg-transparent text-base focus-visible:bg-white/5 md:text-sm")}
         />
       </form>
       {unsafe && <p className="mt-1 text-xs text-red-300">Remove HTML or script-like text.</p>}

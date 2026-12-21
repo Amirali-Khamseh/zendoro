@@ -50,7 +50,7 @@ const RootLayout = () => {
   }
 
   return (
-    <main className="relative flex h-screen w-full flex-col overflow-hidden">
+    <main className="relative flex h-screen w-full flex-col overflow-hidden supports-[height:100dvh]:h-dvh">
       {/* Background */}
       <div className="absolute inset-0 -z-10 bg-[#000000] bg-[radial-gradient(#ffffff33_1px,#00091d_1px)] bg-[size:20px_20px]"></div>
 

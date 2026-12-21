@@ -39,7 +39,7 @@ export function GoalCard({ goal, onArchiveToggle, onDelete }: GoalCardProps) {
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <h3 className="truncate text-base font-semibold text-white">{goal.title}</h3>
-          <div className="-mr-1 -mt-1 flex shrink-0 items-center opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+          <div className="-mr-1 -mt-1 flex shrink-0 items-center opacity-100 transition-opacity pointer-fine:md:opacity-0 pointer-fine:md:group-hover:opacity-100 pointer-fine:md:group-focus-within:opacity-100">
             {onArchiveToggle && (
               <Button
                 variant="ghost"

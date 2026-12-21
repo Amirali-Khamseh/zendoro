@@ -21,7 +21,7 @@ export function FocusButton({
 }) {
   return (
     <Dialog>
-      <DialogTrigger>
+      <DialogTrigger asChild>
         <TimerButtons type="focus" />
       </DialogTrigger>
       <DialogOverlay className="fixed inset-0 bg-black/70 backdrop-blur-sm" />

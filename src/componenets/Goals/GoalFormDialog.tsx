@@ -16,7 +16,7 @@ export function GoalFormDialog({ open, onOpenChange, goal }: GoalFormDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto border-white/10 bg-[#0b1324] text-white sm:max-w-lg">
+      <DialogContent className="border-white/10 bg-[#0b1324] text-white sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit goal</DialogTitle>
         </DialogHeader>

@@ -122,7 +122,7 @@ export function TaskDeadline({ task }: { task: GoalTask }) {
           <SelectTrigger className={cn(fieldClass, "w-[96px]")} aria-label="Deadline time">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent className={cn(selectContentClass, "max-h-64")}>
+          <SelectContent className={cn(selectContentClass, "max-h-[min(16rem,var(--radix-select-content-available-height))]")}>
             {timeOptions(time).map((t) => (
               <SelectItem key={t} value={t} className={selectItemClass}>
                 {t}

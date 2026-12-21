@@ -142,7 +142,7 @@ export function GoalForm({ goal, submitLabel, onSubmit, onCancel, examples, assi
         <GoalRefineAssist values={{ title, why, description, targetDate }} onUse={applySuggestion} />
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label className="text-white/80">Target date</Label>
           <Popover open={dateOpen} onOpenChange={setDateOpen}>
@@ -189,7 +189,7 @@ export function GoalForm({ goal, submitLabel, onSubmit, onCancel, examples, assi
 
         <div className="space-y-1.5">
           <Label className="text-white/80">Color</Label>
-          <div className="flex h-9 flex-wrap items-center gap-2" role="radiogroup" aria-label="Goal color">
+          <div className="flex min-h-9 flex-wrap items-center gap-2" role="radiogroup" aria-label="Goal color">
             {GOAL_COLORS.map((c) => (
               <button
                 key={c.value}
@@ -215,7 +215,7 @@ export function GoalForm({ goal, submitLabel, onSubmit, onCancel, examples, assi
       {goal && (
         <div className="space-y-1.5">
           <Label className="text-white/80">Status</Label>
-          <div className="inline-flex rounded-lg border border-white/10 bg-white/5 p-1" role="radiogroup" aria-label="Goal status">
+          <div className="flex w-full rounded-lg border border-white/10 bg-white/5 p-1 sm:inline-flex sm:w-auto" role="radiogroup" aria-label="Goal status">
             {STATUSES.map((s) => (
               <button
                 key={s.value}
@@ -224,7 +224,7 @@ export function GoalForm({ goal, submitLabel, onSubmit, onCancel, examples, assi
                 aria-checked={status === s.value}
                 onClick={() => setStatus(s.value)}
                 className={cn(
-                  "rounded-md px-3 py-1 text-sm transition-colors",
+                  "flex-1 rounded-md px-2 py-1 text-sm transition-colors sm:flex-none sm:px-3",
                   status === s.value ? "bg-white/15 text-white" : "text-white/50 hover:text-white",
                 )}
               >

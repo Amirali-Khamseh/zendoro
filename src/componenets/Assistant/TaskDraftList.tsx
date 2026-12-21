@@ -86,7 +86,7 @@ export function TaskDraftList({
                 maxLength={200}
                 onChange={(e) => edit(row.key, { title: e.target.value })}
                 aria-label="Task title"
-                className="w-full rounded bg-transparent px-1 py-0.5 text-sm font-medium text-white outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-sky-400/40"
+                className="w-full rounded bg-transparent px-1 py-0.5 text-base font-medium text-white md:text-sm outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-sky-400/40"
               />
               {row.description && <p className="px-1 text-xs text-white/50">{row.description}</p>}
               <div className="flex flex-wrap gap-1.5 px-1 pt-0.5">

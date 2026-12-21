@@ -107,7 +107,7 @@ export function ThisWeek({ tree, onOpen }: { tree: GoalTree; onOpen: (task: Goal
                   <span
                     key={label}
                     className={cn(
-                      "w-8 text-center text-[10px] uppercase tracking-wide",
+                      "w-8 text-center text-[11px] uppercase tracking-wide",
                       week[i] === today ? "font-semibold text-sky-300" : "text-white/40",
                     )}
                   >

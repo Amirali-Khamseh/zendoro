@@ -41,7 +41,7 @@ export function HabitWeek({
         return (
           <div key={date} className="flex flex-col items-center gap-1">
             {showLabels && (
-              <span className={cn("text-[10px] uppercase tracking-wide", isToday ? "font-semibold text-sky-300" : "text-white/40")}>
+              <span className={cn("text-[11px] uppercase tracking-wide", isToday ? "font-semibold text-sky-300" : "text-white/40")}>
                 {WEEKDAY_SHORT[day].slice(0, 2)}
               </span>
             )}
@@ -60,7 +60,7 @@ export function HabitWeek({
               title={label}
               className={cn(
                 "flex items-center justify-center border transition-colors",
-                size === "sm" ? "h-6 w-6 rounded-md text-[10px]" : "h-8 w-8 rounded-lg text-xs",
+                size === "sm" ? "h-6 w-6 rounded-md text-[11px]" : "h-8 w-8 rounded-lg text-xs",
                 !scheduled && "border-transparent bg-white/[0.02] text-white/15",
                 scheduled && done && "border-fuchsia-400/60 bg-fuchsia-500/80 text-white",
                 scheduled && !done && !future && "border-white/20 bg-white/5 text-white/50 hover:border-fuchsia-300/60 hover:bg-fuchsia-500/10",
