@@ -187,6 +187,20 @@ The `test-backend` folder contains a self contained mock backend (Express and Po
 
 Run the tests with `npm test`.
 
+### Testing on phones, tablets and desktop
+
+`npm run test:e2e` runs end to end tests with Playwright on 12 screens: phones from the 320px iPhone SE up to the iPhone 15 Pro Max and Pixel 7, an iPhone held sideways, Android and iPad tablets below, on and above the 768px breakpoint, and two desktop sizes. iPhones and iPads run in WebKit, the engine Safari uses, and Android and desktop in Chromium. Docker must be running: the tests start the mock backend with `docker compose up` (or reuse it), build the app against it, and sign up a fresh account per test, so they never touch production.
+
+They go through every feature (signing up and in, the goal list, a new goal, each workspace tab, the task panel with its checklist and deadline picker, menus and dialogs, the assistant, focus mode and the profile) and on every screen check that:
+
+- nothing runs off the screen, scrolls sideways or gets cut off
+- dialogs, menus and date pickers fit on the screen
+- no text is under 11px
+- on touch screens, controls are at least 24 × 24 px or spaced apart, and none is visible only on hover
+- on phones, text fields are at least 16px, so iOS Safari doesn't zoom in when you tap one
+
+`npx playwright test --project="iPhone SE"` runs one device, and `npm run test:e2e:report` opens the report, with a screenshot of each screen on each device.
+
 ## Future Vision
 
 Ideas for where the app could go next:
