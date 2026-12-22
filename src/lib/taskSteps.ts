@@ -29,8 +29,8 @@ const TASK_STEPS: ReadonlyArray<Omit<TaskStep, "answer">> = [
   {
     id: "habit",
     label: "Habit",
-    question: "How often do you want to work on it each week?",
-    hint: "Your answer becomes a weekly habit to check off. Skip this for a one-off task.",
+    question: "When and how often do you want to work on it?",
+    hint: "Pick a start and an end, then your days in between. It becomes a habit to check off. Skip this for a one-off task.",
   },
   {
     id: "deadline",

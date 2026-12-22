@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { ApiError, apiFetch, errorMessage } from "@/lib/api";
 import { localDateString } from "@/lib/goalProgress";
+import { defaultHabitPeriod } from "@/lib/habitPeriod";
 import { ensureTimezoneSynced } from "@/lib/timezoneSync";
 import {
   goalFieldsFromApi,
@@ -40,7 +41,10 @@ export type TaskHabit = {
   name: string;
   /** 0 = Monday ... 6 = Sunday */
   daysOfWeek: number[];
-  /** Local dates (YYYY-MM-DD) checked off, from about 8 weeks back. */
+  /** First and last day, local YYYY-MM-DD. Null on habits from before they had dates. */
+  startDate: string | null;
+  endDate: string | null;
+  /** Local dates (YYYY-MM-DD) checked off, from its start or about 8 weeks back, whichever is earlier. */
   checkins: string[];
 };
 
@@ -91,7 +95,14 @@ type ApiTree = ApiGoalFields & { tasks: ApiTask[] };
 type ApiTodo = { id: number; taskId: number; title: string; done: boolean; position?: number };
 /** Checklist changes answer with the task too: finishing the list can complete it. */
 type ApiTodoResponse = { todo: ApiTodo; task: ApiTaskRow };
-type ApiHabitRow = { id: number; taskId: number; name: string; daysOfWeek: number[] };
+type ApiHabitRow = {
+  id: number;
+  taskId: number;
+  name: string;
+  daysOfWeek: number[];
+  startDate?: string | null;
+  endDate?: string | null;
+};
 
 const toDate = (value: string | null | undefined) => (value ? new Date(value) : null);
 
@@ -113,7 +124,7 @@ export const taskFromApi = (t: ApiTask): GoalTask => ({
   remindBeforeMinutes: t.remindBeforeMinutes ?? null,
   todos: t.todos ?? [],
   reminders: t.reminders ?? [],
-  habit: t.habit ?? null,
+  habit: t.habit ? { ...t.habit, startDate: t.habit.startDate ?? null, endDate: t.habit.endDate ?? null } : null,
   focus: t.focus ?? { sessions: 0, minutes: 0 },
 });
 
@@ -131,13 +142,17 @@ export type NewTaskInput = {
   remindBeforeMinutes?: number | null;
   estimatedPomodoros?: number | null;
   todos?: string[];
-  habit?: { daysOfWeek?: number[] };
+  /** Runs for the default period (see defaultHabitPeriod) unless it has dates. */
+  habit?: { daysOfWeek?: number[]; startDate?: string; endDate?: string };
 };
+
+/** A habit's schedule: which weekdays (0 = Monday), from when to when. */
+export type HabitPlan = Pick<TaskHabit, "daysOfWeek" | "startDate" | "endDate">;
 
 export type TaskPlanInput = {
   todos: string[];
   patch?: TaskPatch;
-  /** Weekdays for a weekly habit; leave out to keep the habit as it is. */
+  /** Weekdays for a weekly habit; leave out to keep the habit as it is. Its dates stay, too. */
   habitDays?: number[];
 };
 
@@ -220,8 +235,8 @@ type TreeStore = {
   deleteTodo: (goalId: number, taskId: number, todoId: number) => Promise<void>;
   reorderTodos: (goalId: number, taskId: number, todoIds: number[]) => Promise<void>;
 
-  /** Makes the task a weekly habit on these days (0 = Monday), or changes the days. */
-  setHabit: (goalId: number, taskId: number, daysOfWeek: number[]) => Promise<void>;
+  /** Makes the task a weekly habit, or changes its days and dates. */
+  setHabit: (goalId: number, taskId: number, plan: HabitPlan) => Promise<void>;
   removeHabit: (goalId: number, taskId: number) => Promise<void>;
   /** Checks a habit day off (or undoes it). `date` is a local YYYY-MM-DD. */
   setCheckin: (goalId: number, taskId: number, date: string, done: boolean) => Promise<void>;
@@ -277,6 +292,14 @@ export const useGoalTreeStore = create<TreeStore>()((set, get) => {
     }
   };
 
+  /** A new habit's schedule, with the default dates filled in. */
+  const newHabit = (goalId: number, dueAt: Date | null | undefined, habit: NonNullable<NewTaskInput["habit"]>) => ({
+    ...defaultHabitPeriod(dueAt, get().trees[goalId]?.targetDate, new Date()),
+    ...habit,
+  });
+  const newTaskBody = (goalId: number, input: NewTaskInput) =>
+    taskBody(input.habit ? { ...input, habit: newHabit(goalId, input.dueAt, input.habit) } : input);
+
   return {
     trees: {},
     loading: {},
@@ -327,7 +350,7 @@ export const useGoalTreeStore = create<TreeStore>()((set, get) => {
       try {
         const row = await apiFetch<ApiTaskRow>(`/goal/${goalId}/tasks`, {
           method: "POST",
-          body: taskBody(input),
+          body: newTaskBody(goalId, input),
         });
         const task = taskFromApi({ ...row, remindBeforeMinutes: input.remindBeforeMinutes });
         // A task created with a checklist, habit or deadline has parts the
@@ -500,26 +523,27 @@ export const useGoalTreeStore = create<TreeStore>()((set, get) => {
       );
     },
 
-    setHabit: async (goalId, taskId, daysOfWeek) => {
-      const days = [...new Set(daysOfWeek)].sort((a, b) => a - b);
+    setHabit: async (goalId, taskId, { daysOfWeek, startDate, endDate }) => {
+      const plan = { daysOfWeek: [...new Set(daysOfWeek)].sort((a, b) => a - b), startDate, endDate };
       await optimistic(
         goalId,
         taskId,
         (t) => ({
           ...t,
           habit: t.habit
-            ? { ...t.habit, daysOfWeek: days }
-            : { id: tempId(), taskId, name: t.title, daysOfWeek: days, checkins: [] },
+            ? { ...t.habit, ...plan }
+            : { id: tempId(), taskId, name: t.title, ...plan, checkins: [] },
         }),
-        () =>
-          apiFetch<ApiHabitRow>(`/task/${taskId}/habit`, { method: "PUT", body: { daysOfWeek: days } }),
+        () => apiFetch<ApiHabitRow>(`/task/${taskId}/habit`, { method: "PUT", body: plan }),
         (t, row) => ({
           ...t,
           habit: {
             id: Number(row.id),
             taskId,
             name: row.name,
-            daysOfWeek: row.daysOfWeek ?? days,
+            daysOfWeek: row.daysOfWeek ?? plan.daysOfWeek,
+            startDate: row.startDate ?? null,
+            endDate: row.endDate ?? null,
             checkins: t.habit?.checkins ?? [],
           },
         }),
@@ -593,7 +617,7 @@ export const useGoalTreeStore = create<TreeStore>()((set, get) => {
       try {
         await apiFetch(`/goal/${goalId}/tasks/bulk`, {
           method: "POST",
-          body: { tasks: inputs.map(taskBody) },
+          body: { tasks: inputs.map((input) => newTaskBody(goalId, input)) },
         });
       } catch (e) {
         set({ saveError: errorMessage(e, "Couldn't add the tasks. Try again.") });
@@ -612,7 +636,12 @@ export const useGoalTreeStore = create<TreeStore>()((set, get) => {
           await apiFetch(`/task/${taskId}`, { method: "PUT", body: taskBody(plan.patch) });
         }
         if (plan.habitDays?.length) {
-          await apiFetch(`/task/${taskId}/habit`, { method: "PUT", body: { daysOfWeek: plan.habitDays } });
+          const task = findTask(goalId, taskId);
+          const days = { daysOfWeek: plan.habitDays };
+          await apiFetch(`/task/${taskId}/habit`, {
+            method: "PUT",
+            body: task?.habit ? days : newHabit(goalId, plan.patch?.dueAt ?? task?.dueAt, days),
+          });
         }
       } catch (e) {
         set({ saveError: errorMessage(e, "Couldn't save all of the plan. Check the task and try again.") });

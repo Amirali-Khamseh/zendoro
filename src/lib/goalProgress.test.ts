@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   computeGoalProgress,
+  habitWeekCount,
   habitWeekRatio,
+  habitWeekText,
   taskProgress,
   weekDates,
 } from "./goalProgress";
@@ -41,6 +43,24 @@ describe("habitWeekRatio", () => {
   });
 });
 
+describe("a habit's week inside its dates", () => {
+  const wedToNextMon = { startDate: "2026-12-16", endDate: "2026-12-21" };
+
+  it("leaves out scheduled days before the start and after the end", () => {
+    // Mon, Wed, Fri: Monday came before the habit started.
+    const h = habit(1, [0, 2, 4], ["2026-12-14", "2026-12-16"], wedToNextMon);
+    expect(habitWeekCount(h, today)).toEqual({ checked: 1, scheduled: 2 });
+    expect(habitWeekText(h, today)).toBe("1/2 this week");
+  });
+
+  it("says when it starts, that it ended, or that this week has none of its days", () => {
+    const at = (startDate: string, endDate: string) => habitWeekText(habit(1, [0], [], { startDate, endDate }), today);
+    expect(at("2027-01-04", "2027-02-01")).toBe("Starts Jan 4");
+    expect(at("2026-11-02", "2026-12-07")).toBe("Ended");
+    expect(at("2026-12-15", "2027-02-01")).toBe("No days this week");
+  });
+});
+
 describe("taskProgress", () => {
   it("counts Done in full and excludes Kill", () => {
     expect(taskProgress(task(1, { status: "Done", todos: todos(1, 0, 3) }), today)).toBe(1);
@@ -52,7 +72,17 @@ describe("taskProgress", () => {
     expect(taskProgress(task(1, { status: "In Progress" }), today)).toBe(0);
   });
 
-  it("uses this week's check-ins for a habit task", () => {
+  it("counts a habit's days from its start to its end", () => {
+    // Mondays: Dec 7, 14, 21 and 28.
+    const period = { startDate: "2026-12-07", endDate: "2026-12-28" };
+    const h = habit(1, [0], ["2026-12-07", "2026-12-14", "2026-12-21"], period);
+    expect(taskProgress(task(1, { habit: h }), today)).toBe(0.75);
+    // No Monday between the dates: nothing to do yet, not finished.
+    const none = habit(1, [0], [], { startDate: "2026-12-15", endDate: "2026-12-16" });
+    expect(taskProgress(task(1, { habit: none }), today)).toBe(0);
+  });
+
+  it("uses this week's check-ins for a habit without dates", () => {
     const h = habit(1, [0, 1], ["2026-12-14"]);
     expect(taskProgress(task(1, { habit: h, todos: todos(1, 0, 2) }), today)).toBe(0.5);
   });

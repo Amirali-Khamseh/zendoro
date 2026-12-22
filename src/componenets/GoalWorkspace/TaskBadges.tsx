@@ -1,6 +1,6 @@
 import { CalendarClock, ListChecks, Repeat, Timer } from "lucide-react";
 import { dueLabel, dueToneClass } from "@/lib/dueLabel";
-import { habitWeekCount } from "@/lib/goalProgress";
+import { habitWeekText } from "@/lib/goalProgress";
 import { isTaskPlanned } from "@/lib/journey";
 import { cn } from "@/lib/utils";
 import type { GoalTask } from "@/zustand/goalTreeStore";
@@ -11,7 +11,6 @@ export function TaskBadges({ task, className }: { task: GoalTask; className?: st
   const closed = task.status === "Done" || task.status === "Kill";
   const due = task.dueAt ? dueLabel(task.dueAt, new Date(), closed) : null;
   const checklistDone = task.todos.filter((t) => t.done).length;
-  const habitThisWeek = task.habit ? habitWeekCount(task.habit, new Date()) : null;
 
   return (
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/50", className)}>
@@ -33,10 +32,10 @@ export function TaskBadges({ task, className }: { task: GoalTask; className?: st
           {checklistDone}/{task.todos.length}
         </span>
       )}
-      {habitThisWeek && (
+      {task.habit && (
         <span className="flex items-center gap-1 text-fuchsia-300/80" title="This week's check-ins">
           <Repeat className="h-3 w-3" />
-          {habitThisWeek.checked}/{habitThisWeek.scheduled} this week
+          {habitWeekText(task.habit, new Date())}
         </span>
       )}
       {task.focus.sessions > 0 && (

@@ -15,7 +15,7 @@ defaults.parseInputDatesAsUTC = true;
 // Bump SCHEMA_VERSION whenever the tables change: on start the mock drops and
 // recreates everything (it only holds throwaway demo data) when the stored
 // version differs, so an old Docker volume can't leave stale tables behind.
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const pool = new Pool({
   connectionString:
@@ -124,7 +124,9 @@ async function createTables() {
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       task_id INTEGER NOT NULL UNIQUE REFERENCES tasks(id) ON DELETE CASCADE,
       name VARCHAR(255) NOT NULL,
-      days_of_week SMALLINT[] DEFAULT '{0,1,2,3,4,5,6}' NOT NULL
+      days_of_week SMALLINT[] DEFAULT '{0,1,2,3,4,5,6}' NOT NULL,
+      start_date DATE,
+      end_date DATE
     );
 
     CREATE TABLE IF NOT EXISTS habit_checkins (
@@ -262,12 +264,14 @@ async function seedDemoUser() {
       );
     }
     if (f.habit) {
-      const habitId = await insertOne(
-        "INSERT INTO habits (user_id, task_id, name, days_of_week) VALUES ($1, $2, $3, $4)",
-        [uid, id, title, f.habit.days ?? [0, 1, 2, 3, 4, 5, 6]]
-      );
-      // Check-ins: given weekday offsets of this week, plus a few earlier weeks.
       const monday = mondayThisWeek();
+      // Eight weeks, of which this is the fourth.
+      const habitId = await insertOne(
+        "INSERT INTO habits (user_id, task_id, name, days_of_week, start_date, end_date) VALUES ($1, $2, $3, $4, $5, $6)",
+        [uid, id, title, f.habit.days ?? [0, 1, 2, 3, 4, 5, 6],
+          isoDate(new Date(monday.getTime() - 21 * DAY)), isoDate(new Date(monday.getTime() + 34 * DAY))]
+      );
+      // Check-ins: given weekday offsets of this week, plus the earlier weeks.
       for (const offset of f.habit.thisWeek ?? []) {
         const d = new Date(monday.getTime() + offset * DAY);
         if (d <= new Date()) {

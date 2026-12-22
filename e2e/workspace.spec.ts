@@ -87,11 +87,24 @@ test.describe("goal workspace", () => {
     await press(page, next, touch);
     await expect(panel.getByRole("button", { name: "Checklist: 0/2" })).toBeVisible();
 
+    // The habit step: a start and an end, then the days in between.
     await expect(skip).toBeVisible();
+    await expect(panel.getByRole("button", { name: /^Starts: / })).toBeVisible();
+    await press(page, panel.getByRole("button", { name: /^Ends: / }), touch);
+    await expect(page.getByRole("grid")).toBeVisible();
+    await expectResponsive(page, "habit end date picker");
+    await press(page, page.getByRole("button", { name: /next month/i }), touch);
+    await press(page, page.getByRole("grid").getByRole("button", { name: /15/ }).first(), touch);
+    await expect(page.getByRole("grid")).toBeHidden();
+    await expect(panel.getByRole("button", { name: /^Ends: \w+ 15, / })).toBeVisible();
     await press(page, panel.getByRole("group", { name: "Times a week" }).getByRole("button", { name: "3" }), touch);
     await expect(panel.getByRole("button", { name: "Habit: 3x a week" })).toBeVisible();
     const days = panel.getByRole("group", { name: "Habit days" });
     await expect(days.getByRole("button", { pressed: true })).toHaveText(["Mon", "Wed", "Fri"]);
+    const total = panel.getByRole("status").filter({ hasText: /days in total, on Mon, Wed and Fri/ });
+    await expect(total).toBeVisible();
+    // The end picked before there was a habit is the one it was saved with.
+    await expect(panel.getByRole("button", { name: /^Ends: \w+ 15, / })).toBeVisible();
     await expectResponsive(page, "habit step");
     await press(page, next, touch);
 

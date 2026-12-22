@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { localDateString, weekDates } from "@/lib/goalProgress";
+import { inPeriod } from "@/lib/habitPeriod";
 import { cn } from "@/lib/utils";
 import { useGoalTreeStore, type GoalTask } from "@/zustand/goalTreeStore";
 import { WEEKDAY_SHORT } from "./taskStyles";
@@ -31,7 +32,7 @@ export function HabitWeek({
   return (
     <div className={cn("grid grid-cols-7", size === "sm" ? "gap-1" : "gap-1.5")}>
       {week.map((date, day) => {
-        const scheduled = habit.daysOfWeek.includes(day);
+        const scheduled = habit.daysOfWeek.includes(day) && inPeriod(habit, date);
         const done = checked.has(date);
         const future = date > today;
         const isToday = date === today;
