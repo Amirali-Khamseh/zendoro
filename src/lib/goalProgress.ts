@@ -1,3 +1,5 @@
+import { format, parseISO } from "date-fns";
+import { habitTotals, inPeriod } from "@/lib/habitPeriod";
 import type { GoalTask, GoalTree, TaskHabit } from "@/zustand/goalTreeStore";
 
 export type GoalProgress = {
@@ -27,12 +29,22 @@ export function weekDates(today: Date): string[] {
   });
 }
 
-/** This week's scheduled days for a habit, and how many are checked off. */
+/** This week's scheduled days for a habit, inside its dates, and how many are checked off. */
 export function habitWeekCount(habit: TaskHabit, today: Date): { checked: number; scheduled: number } {
   const week = weekDates(today);
-  const scheduled = habit.daysOfWeek.filter((d) => d >= 0 && d <= 6);
+  const scheduled = habit.daysOfWeek.filter((d) => d >= 0 && d <= 6 && inPeriod(habit, week[d]));
   const checked = new Set(habit.checkins);
   return { checked: scheduled.filter((d) => checked.has(week[d])).length, scheduled: scheduled.length };
+}
+
+/** Where a habit stands this week, in a few words: "1/3 this week", "Starts Jan 5", "Ended". */
+export function habitWeekText(habit: TaskHabit, today: Date): string {
+  const { checked, scheduled } = habitWeekCount(habit, today);
+  if (scheduled > 0) return `${checked}/${scheduled} this week`;
+  const date = localDateString(today);
+  if (habit.startDate && habit.startDate > date) return `Starts ${format(parseISO(habit.startDate), "MMM d")}`;
+  if (habit.endDate && habit.endDate < date) return "Ended";
+  return "No days this week";
 }
 
 /**
@@ -48,14 +60,18 @@ export function habitWeekRatio(habit: TaskHabit, today: Date): number {
  * How far along one task is, 0 to 1, or null for a killed task (abandoned,
  * so it doesn't count either way):
  *  - Done counts in full,
- *  - a weekly habit counts this week's check-ins (it recurs, so it's never
- *    finished for good),
+ *  - a habit counts the share of its days, from start to end, checked off
+ *    (or of this week's days if it has no start or end),
  *  - otherwise the share of its checklist that's done, and 0 without one.
  */
 export function taskProgress(task: GoalTask, today = new Date()): number | null {
   if (task.status === "Kill") return null;
   if (task.status === "Done") return 1;
-  if (task.habit) return habitWeekRatio(task.habit, today);
+  if (task.habit) {
+    const totals = habitTotals(task.habit);
+    if (!totals) return habitWeekRatio(task.habit, today);
+    return totals.total === 0 ? 0 : totals.checked / totals.total;
+  }
   if (task.todos.length === 0) return 0;
   return task.todos.filter((t) => t.done).length / task.todos.length;
 }

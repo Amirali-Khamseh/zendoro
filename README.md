@@ -22,7 +22,7 @@ Everything in Zendoro belongs to a goal. Each goal walks you through the same fi
 4. **Focus**: work on a task in focused Pomodoro sessions.
 5. **Track progress**: watch the goal fill up as tasks get done.
 
-A goal's progress is the average of its tasks. A done task counts in full, a habit counts this week's check-ins, and any other task counts the share of its checklist that is done. Dropped tasks do not count either way.
+A goal's progress is the average of its tasks. A done task counts in full, a habit counts the share of its days checked off between its start and end, and any other task counts the share of its checklist that is done. Dropped tasks do not count either way.
 
 ## Pages and Features
 
@@ -89,7 +89,7 @@ Clicking a task opens its panel on the right. The panel has its own link, so you
 
 - **Priority**: what is the priority of this task? You can add notes here too.
 - **Checklist**: what are the steps to finish it? Add, check off, rename, reorder and delete items. Checking the last item marks the task done.
-- **Habit**: how often do you want to work on it each week? Pick a number, adjust the days, and check off this week's days.
+- **Habit**: when and how often do you want to work on it? Pick a start and an end date, how many times a week and on which days, and see how many days that adds up to. It ends at the task's deadline or the goal's target date unless you pick another day. Check days off in the **This week** tab or on the task's card in the tree.
 - **Deadline**: when does it need to be done? Pick a date, a time and when to be emailed: when it is due, or anywhere from 5 minutes to 2 days before.
 - **Focus**: how many focus sessions will it take? See the sessions done so far, and start focus mode.
 

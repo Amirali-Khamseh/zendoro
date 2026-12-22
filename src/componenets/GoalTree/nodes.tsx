@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import {
   Bell,
   CalendarClock,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { dueLabel, dueToneClass } from "@/lib/dueLabel";
 import { habitWeekCount, taskProgress, weekDates } from "@/lib/goalProgress";
+import { habitTotals, inPeriod } from "@/lib/habitPeriod";
 import { containsDangerousInput } from "@/lib/inputSanitization";
 import { cn } from "@/lib/utils";
 import { useGoalTreeStore, type GoalTask, type TaskStatus } from "@/zustand/goalTreeStore";
@@ -103,7 +104,7 @@ function WeekDots({ task }: { task: GoalTask }) {
     <span className="flex items-center gap-[3px]" title={`Habit: ${count} of ${scheduled} this week`}>
       <Repeat className="mr-0.5 h-3 w-3 text-fuchsia-300/80" />
       {week.map((date, day) => {
-        const isScheduled = habit.daysOfWeek.includes(day);
+        const isScheduled = habit.daysOfWeek.includes(day) && inPeriod(habit, date);
         return (
           <span
             key={date}
@@ -326,6 +327,7 @@ function DeadlineCard({ task }: { task: GoalTask }) {
 function HabitCard({ task }: { task: GoalTask }) {
   const habit = task.habit!;
   const { checked, scheduled } = habitWeekCount(habit, new Date());
+  const totals = habitTotals(habit);
   const days =
     habit.daysOfWeek.length === 7 ? "Every day" : `Every ${habit.daysOfWeek.map((d) => WEEKDAY_SHORT[d]).join(", ")}`;
 
@@ -335,6 +337,12 @@ function HabitCard({ task }: { task: GoalTask }) {
       <div className="nodrag nopan space-y-2 px-3 pb-3">
         <HabitWeek task={task} size="sm" />
         <p className="truncate text-[11px] text-white/45">{days}</p>
+        {totals && (
+          <p className="truncate text-[11px] text-white/45">
+            {format(parseISO(habit.startDate!), "MMM d")} to {format(parseISO(habit.endDate!), "MMM d")}, {totals.checked} of{" "}
+            {totals.total} done
+          </p>
+        )}
       </div>
     </>
   );

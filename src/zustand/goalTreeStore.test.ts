@@ -212,16 +212,42 @@ describe("checklist", () => {
 describe("habits", () => {
   it("makes a task a habit and keeps its check-ins when the days change", async () => {
     useGoalTreeStore.setState({ trees: { 1: tree([task(1)]) } });
-    mockFetch({ body: { id: 7, taskId: 1, name: "task 1", daysOfWeek: [0, 2, 4] } });
-    await store().setHabit(1, 1, [4, 0, 2]);
-    expect(tasksOf()[0].habit).toMatchObject({ id: 7, daysOfWeek: [0, 2, 4], checkins: [] });
+    const period = { startDate: "2026-12-14", endDate: "2027-01-10" };
+    const fetchMock = mockFetch({ body: { id: 7, taskId: 1, name: "task 1", daysOfWeek: [0, 2, 4], ...period } });
+    await store().setHabit(1, 1, { daysOfWeek: [4, 0, 2], ...period });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ daysOfWeek: [0, 2, 4], ...period });
+    expect(tasksOf()[0].habit).toMatchObject({ id: 7, daysOfWeek: [0, 2, 4], ...period, checkins: [] });
 
     useGoalTreeStore.setState({
       trees: { 1: tree([task(1, { habit: habit(1, [0, 2, 4], ["2026-12-14"]) })]) },
     });
-    mockFetch({ body: { id: 1, taskId: 1, name: "habit 1", daysOfWeek: [0] } });
-    await store().setHabit(1, 1, [0]);
+    mockFetch({ body: { id: 1, taskId: 1, name: "habit 1", daysOfWeek: [0], ...period } });
+    await store().setHabit(1, 1, { daysOfWeek: [0], ...period });
     expect(tasksOf()[0].habit).toMatchObject({ daysOfWeek: [0], checkins: ["2026-12-14"] });
+  });
+
+  it("gives an accepted draft's habit dates, and keeps the dates a habit already has", async () => {
+    const targetDate = new Date(2099, 5, 1);
+    useGoalTreeStore.setState({ trees: { 1: tree([task(1), task(2, { habit: habit(2, [0]) })], { targetDate }) } });
+    const bodies = (mock: ReturnType<typeof mockFetch>, path: RegExp) =>
+      mock.mock.calls.filter(([url]) => path.test(url)).map(([, init]) => JSON.parse(init.body));
+    const reload = { body: { id: 1, title: "g", tasks: [apiTask(1), apiTask(2, { habit: { id: 2, daysOfWeek: [0] } })] } };
+
+    let fetchMock = mockFetch({ body: [] }, reload);
+    const dueAt = new Date(2099, 2, 1, 17);
+    await store().addTasks(1, [{ title: "a", habit: { daysOfWeek: [1] } }, { title: "b", dueAt, habit: { daysOfWeek: [1] } }]);
+    const [{ tasks }] = bodies(fetchMock, /bulk$/);
+    expect(tasks[0].habit).toMatchObject({ daysOfWeek: [1], endDate: "2099-06-01" });
+    expect(tasks[1].habit).toMatchObject({ daysOfWeek: [1], endDate: "2099-03-01" });
+
+    useGoalTreeStore.setState({ trees: { 1: tree([task(1), task(2, { habit: habit(2, [0]) })], { targetDate }) } });
+    fetchMock = mockFetch({ body: {} }, reload);
+    await store().applyPlan(1, 1, { todos: [], habitDays: [3] });
+    expect(bodies(fetchMock, /habit$/)[0]).toMatchObject({ daysOfWeek: [3], endDate: "2099-06-01" });
+
+    fetchMock = mockFetch({ body: {} }, reload);
+    await store().applyPlan(1, 2, { todos: [], habitDays: [3] });
+    expect(bodies(fetchMock, /habit$/)[0]).toEqual({ daysOfWeek: [3] });
   });
 
   it("checks a day off and undoes it if the server refuses", async () => {

@@ -1,3 +1,4 @@
+import type { HabitPeriod } from "@/lib/habitPeriod";
 import type { GoalTask, GoalTree, TaskHabit } from "@/zustand/goalTreeStore";
 
 // Builders for goal trees in tests. Every field has a plain default.
@@ -31,11 +32,17 @@ export const todos = (taskId: number, done: number, total: number) =>
     position: i,
   }));
 
-export const habit = (taskId: number, daysOfWeek: number[], checkins: string[] = []): TaskHabit => ({
+export const habit = (
+  taskId: number,
+  daysOfWeek: number[],
+  checkins: string[] = [],
+  period: HabitPeriod = { startDate: null, endDate: null },
+): TaskHabit => ({
   id: taskId,
   taskId,
   name: `habit ${taskId}`,
   daysOfWeek,
+  ...period,
   checkins,
 });
 

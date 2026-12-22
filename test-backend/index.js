@@ -182,14 +182,20 @@ async function applyChecklistStatus(taskId) {
   return task;
 }
 
-async function upsertHabit(task, daysOfWeek = [0, 1, 2, 3, 4, 5, 6]) {
+async function upsertHabit(task, input = {}) {
   const existing = await one("SELECT * FROM habits WHERE task_id = $1", [task.id]);
+  const days = input.daysOfWeek ?? existing?.daysOfWeek ?? [0, 1, 2, 3, 4, 5, 6];
+  const start = input.startDate === undefined ? (existing?.startDate ?? null) : input.startDate;
+  const end = input.endDate === undefined ? (existing?.endDate ?? null) : input.endDate;
+  if (start && end && end < start) throw new HttpError(400, "endDate can't be before startDate");
   if (existing) {
-    return one("UPDATE habits SET days_of_week = $1 WHERE id = $2 RETURNING *", [daysOfWeek, existing.id]);
+    return one("UPDATE habits SET days_of_week = $1, start_date = $2, end_date = $3 WHERE id = $4 RETURNING *", [
+      days, start, end, existing.id,
+    ]);
   }
   return one(
-    "INSERT INTO habits (user_id, task_id, name, days_of_week) VALUES ($1, $2, $3, $4) RETURNING *",
-    [task.userId, task.id, task.title, daysOfWeek]
+    "INSERT INTO habits (user_id, task_id, name, days_of_week, start_date, end_date) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+    [task.userId, task.id, task.title, days, start, end]
   );
 }
 
@@ -236,7 +242,7 @@ async function createTask(userId, goalId, body) {
       position,
     ]);
   }
-  if (body.habit) await upsertHabit(task, body.habit.daysOfWeek);
+  if (body.habit) await upsertHabit(task, body.habit);
   if (input.remindBeforeMinutes != null) await syncDeadlineReminder(task, input.remindBeforeMinutes);
   return task;
 }
@@ -299,7 +305,7 @@ async function goalTree(userId, goalId, since) {
   const reminders = await rows("SELECT * FROM reminders WHERE task_id = ANY($1) ORDER BY id", [ids]);
   const habits = await rows("SELECT * FROM habits WHERE task_id = ANY($1)", [ids]);
   const checkins = await rows(
-    "SELECT habit_id, date FROM habit_checkins WHERE habit_id = ANY($1) AND date >= $2 ORDER BY date",
+    "SELECT c.habit_id, c.date FROM habit_checkins c JOIN habits h ON h.id = c.habit_id WHERE h.id = ANY($1) AND c.date >= LEAST($2::date, h.start_date) ORDER BY c.date",
     [habits.map((h) => h.id), since]
   );
   const focus = await rows(
@@ -324,6 +330,8 @@ async function goalTree(userId, goalId, since) {
               taskId: habit.taskId,
               name: habit.name,
               daysOfWeek: habit.daysOfWeek,
+              startDate: habit.startDate,
+              endDate: habit.endDate,
               checkins: checkins.filter((c) => c.habitId === habit.id).map((c) => c.date),
             }
           : null,
@@ -509,7 +517,7 @@ app.delete("/task-todo/:id", auth, route(async (req, res) => {
 
 app.put("/task/:id/habit", auth, route(async (req, res) => {
   const task = await requireTask(req.userId, id(req.params.id));
-  res.json(await upsertHabit(task, req.body?.daysOfWeek));
+  res.json(await upsertHabit(task, req.body ?? {}));
 }));
 
 app.delete("/task/:id/habit", auth, route(async (req, res) => {
@@ -526,6 +534,9 @@ const checkinDate = (raw) => {
 app.put("/habit/:id/checkins/:date", auth, route(async (req, res) => {
   const habit = await requireHabit(req.userId, id(req.params.id));
   const date = checkinDate(req.params.date);
+  if ((habit.startDate && date < habit.startDate) || (habit.endDate && date > habit.endDate)) {
+    throw new HttpError(400, "date is outside the habit's start and end dates");
+  }
   await pool.query("INSERT INTO habit_checkins (habit_id, date) VALUES ($1, $2) ON CONFLICT DO NOTHING", [habit.id, date]);
   res.json({ habitId: habit.id, date, done: true });
 }));

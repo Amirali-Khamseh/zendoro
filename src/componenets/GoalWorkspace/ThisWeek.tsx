@@ -71,7 +71,9 @@ export function ThisWeek({ tree, onOpen }: { tree: GoalTree; onOpen: (task: Goal
   const weekEnd = endOfDay(parseISO(week[6]));
   const today = localDateString(now);
 
-  const habits = tree.tasks.filter((t) => t.habit && t.status !== "Kill");
+  const habits = tree.tasks.filter(
+    (t) => t.habit && t.status !== "Kill" && habitWeekCount(t.habit, now).scheduled > 0,
+  );
   const overdue = tree.tasks
     .filter((t) => t.dueAt && isOpen(t) && t.dueAt < now)
     .sort((a, b) => a.dueAt!.getTime() - b.dueAt!.getTime());
@@ -97,7 +99,7 @@ export function ThisWeek({ tree, onOpen }: { tree: GoalTree; onOpen: (task: Goal
       <section>
         <Heading icon={Repeat} title="Habits" aside={habits.length ? "Click a day to check it off" : undefined} />
         {habits.length === 0 ? (
-          <Empty>No habits in this goal yet. Open a task and turn on "Repeat weekly".</Empty>
+          <Empty>No habit days this week. Open a task to plan one as a habit.</Empty>
         ) : (
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
             <div className="mb-2 hidden items-center gap-3 sm:flex">
