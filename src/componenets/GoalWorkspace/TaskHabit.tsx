@@ -1,38 +1,47 @@
-import { Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { habitWeekCount } from "@/lib/goalProgress";
+import { spreadDays } from "@/lib/taskSteps";
 import { cn } from "@/lib/utils";
 import { useGoalTreeStore, type GoalTask } from "@/zustand/goalTreeStore";
 import { HabitWeek } from "./HabitWeek";
 import { WEEKDAY_SHORT } from "./taskStyles";
 
-const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+/** How many times a week to do the task. Picking a number makes it a habit on that many days. */
+function TimesAWeek({ task }: { task: GoalTask }) {
+  const setHabit = useGoalTreeStore((s) => s.setHabit);
+  const times = task.habit?.daysOfWeek.length ?? 0;
+  return (
+    <div>
+      <p className="mb-1.5 text-xs text-white/50">Times a week</p>
+      <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Times a week">
+        {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={n === times}
+            onClick={() => n !== times && setHabit(task.goalId, task.id, spreadDays(n))}
+            className={cn(
+              "h-10 rounded-lg border text-sm font-semibold transition-colors",
+              n === times
+                ? "border-fuchsia-400/50 bg-fuchsia-500/20 text-fuchsia-100"
+                : "border-white/15 bg-white/[0.03] text-white/60 hover:border-white/30 hover:text-white",
+            )}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-/** Turns a task into a weekly habit, picks its days and checks off this week. */
+/** Makes a task a weekly habit, picks its days and checks off this week. */
 export function TaskHabit({ task }: { task: GoalTask }) {
   const setHabit = useGoalTreeStore((s) => s.setHabit);
   const removeHabit = useGoalTreeStore((s) => s.removeHabit);
   const habit = task.habit;
 
-  if (!habit) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-xs text-sm text-white/45">
-          For things you do on a rhythm, like a workout three times a week.
-        </p>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
-          onClick={() => setHabit(task.goalId, task.id, EVERY_DAY)}
-        >
-          <Repeat className="mr-1.5 h-4 w-4" />
-          Repeat weekly
-        </Button>
-      </div>
-    );
-  }
+  if (!habit) return <TimesAWeek task={task} />;
 
   const count = habitWeekCount(habit, new Date());
   const toggleDay = (day: number) => {
@@ -43,10 +52,12 @@ export function TaskHabit({ task }: { task: GoalTask }) {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
+      <TimesAWeek task={task} />
+
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="text-xs text-white/50">Repeats on</span>
+          <span className="text-xs text-white/50">On these days</span>
           <Button
             type="button"
             variant="ghost"

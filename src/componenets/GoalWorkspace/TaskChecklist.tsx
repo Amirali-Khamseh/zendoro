@@ -128,7 +128,16 @@ function TodoRow({ task, todo, compact }: { task: GoalTask; todo: TaskTodo; comp
  * A task's checklist: add, check off, rename, reorder and delete items.
  * Checking the last item marks the task done (the server applies that rule).
  */
-export function TaskChecklist({ task, compact }: { task: GoalTask; compact?: boolean }) {
+export function TaskChecklist({
+  task,
+  compact,
+  addOnBlur,
+}: {
+  task: GoalTask;
+  compact?: boolean;
+  /** Also adds the typed item on leaving the field, so moving on doesn't lose it. */
+  addOnBlur?: boolean;
+}) {
   const addTodo = useGoalTreeStore((s) => s.addTodo);
   const reorderTodos = useGoalTreeStore((s) => s.reorderTodos);
   const [title, setTitle] = useState("");
@@ -139,8 +148,7 @@ export function TaskChecklist({ task, compact }: { task: GoalTask; compact?: boo
   const done = task.todos.filter((t) => t.done).length;
   const unsafe = title.length > 0 && containsDangerousInput(title);
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const add = () => {
     const value = title.trim();
     if (!value || unsafe) return;
     setTitle("");
@@ -181,11 +189,18 @@ export function TaskChecklist({ task, compact }: { task: GoalTask; compact?: boo
         </SortableContext>
       </DndContext>
 
-      <form onSubmit={submit} className="mt-2 flex items-center gap-2">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+        className="mt-2 flex items-center gap-2"
+      >
         <Plus className="ml-1.5 h-4 w-4 shrink-0 text-white/35" />
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
+          onBlur={addOnBlur ? add : undefined}
           placeholder={task.todos.length ? "Add an item" : "Add the first step, then press Enter"}
           maxLength={200}
           aria-label="New checklist item"

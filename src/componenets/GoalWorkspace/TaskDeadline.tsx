@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { addDays, format, setHours, setMinutes, startOfDay } from "date-fns";
-import { CalendarClock, CalendarIcon, Mail, X } from "lucide-react";
+import { CalendarIcon, Mail, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -21,6 +21,14 @@ import { selectContentClass, selectItemClass } from "./taskStyles";
 // Select can't hold null, so "none" stands in for "no email".
 const NO_EMAIL = "none";
 const DEFAULT_LEAD_MINUTES = 60;
+
+const QUICK_DATES = [
+  { label: "Tomorrow", days: 1 },
+  { label: "In 3 days", days: 3 },
+  { label: "In a week", days: 7 },
+  { label: "In a month", days: 30 },
+];
+const choiceClass = "h-10 border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white";
 
 const timeText = (d: Date) => format(d, "HH:mm");
 
@@ -45,25 +53,37 @@ export function TaskDeadline({ task }: { task: GoalTask }) {
   const [dateOpen, setDateOpen] = useState(false);
   const closed = task.status === "Done" || task.status === "Kill";
 
+  const addDeadline = (day: Date) =>
+    updateTask(task.goalId, task.id, {
+      dueAt: withTime(day, "09:00"),
+      remindBeforeMinutes: DEFAULT_LEAD_MINUTES,
+    });
+
   if (!task.dueAt) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-white/45">No deadline yet.</p>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
-          onClick={() =>
-            updateTask(task.goalId, task.id, {
-              dueAt: withTime(addDays(new Date(), 1), "09:00"),
-              remindBeforeMinutes: DEFAULT_LEAD_MINUTES,
-            })
-          }
-        >
-          <CalendarClock className="mr-1.5 h-4 w-4" />
-          Add a deadline
-        </Button>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Deadline">
+        {QUICK_DATES.map(({ label, days }) => (
+          <Button key={label} type="button" variant="outline" className={choiceClass} onClick={() => addDeadline(addDays(new Date(), days))}>
+            {label}
+          </Button>
+        ))}
+        <Popover open={dateOpen} onOpenChange={setDateOpen}>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" className={cn(choiceClass, "col-span-2")}>
+              <CalendarIcon className="mr-1.5 h-4 w-4" />
+              Pick a date
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-0" align="start">
+            <Calendar
+              mode="single"
+              onSelect={(day) => {
+                setDateOpen(false);
+                if (day) addDeadline(day);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
       </div>
     );
   }

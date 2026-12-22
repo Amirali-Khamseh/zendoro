@@ -85,14 +85,15 @@ Suggested tasks arrive as cards with a priority, a deadline or weekly days, and 
 
 ### Task Panel
 
-Clicking a task opens its panel on the right. The panel has its own link, so you can bookmark or share a task. In it you can:
+Clicking a task opens its panel on the right. The panel has its own link, so you can bookmark or share a task. The title and status are at the top, and under them a timeline asks one question at a time. Each step shows its answer, saves as you go, can be skipped, and opens with a click in any order:
 
-- Edit the title, status, priority and notes.
-- Build a **checklist**: add, check off, rename, reorder and delete items. Checking the last item marks the task done.
-- Set a **deadline** with a date, a time and when to be emailed: when it is due, or anywhere from 5 minutes to 2 days before.
-- Turn on **Repeat weekly**, pick the days, and check off this week's days.
-- Set a **focus** estimate in Pomodoros, see the sessions done so far, and start focus mode.
-- Ask the assistant to **Plan this task**: checklist steps, an estimate, a deadline and habit days, shown next to what the task has now.
+- **Priority**: what is the priority of this task? You can add notes here too.
+- **Checklist**: what are the steps to finish it? Add, check off, rename, reorder and delete items. Checking the last item marks the task done.
+- **Habit**: how often do you want to work on it each week? Pick a number, adjust the days, and check off this week's days.
+- **Deadline**: when does it need to be done? Pick a date, a time and when to be emailed: when it is due, or anywhere from 5 minutes to 2 days before.
+- **Focus**: how many focus sessions will it take? See the sessions done so far, and start focus mode.
+
+A task with no plan opens at the first question, and a planned one at its plan. On the first step you can also ask the assistant to **Plan this task**: checklist steps, an estimate, a deadline and habit days, shown next to what the task has now.
 
 <p align="center">
   <img src="./public/images/screenshots/task.png" alt="Task panel with status, priority, notes, a checklist and a deadline with an email reminder" width="100%" />
