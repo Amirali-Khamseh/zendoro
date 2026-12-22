@@ -64,7 +64,16 @@ test.describe("goal workspace", () => {
     const box = (await panel.boundingBox())!;
     const width = page.viewportSize()!.width;
     if (width < 448) expect(Math.round(box.width)).toBe(width);
+
+    // An unplanned task starts at the first question.
+    const next = panel.getByRole("button", { name: "Next", exact: true });
+    const skip = panel.getByRole("button", { name: "Skip", exact: true });
+    await expect(panel.getByRole("heading", { name: "What is the priority of this task?" })).toBeVisible();
+    await press(page, panel.getByRole("button", { name: /^High/ }), touch);
+    await expect(panel.getByRole("button", { name: "Priority: High" })).toBeVisible();
+    await panel.getByRole("textbox", { name: "Task notes" }).fill("Ask for a deep tissue massage");
     await expectResponsive(page, "task panel");
+    await press(page, next, touch);
 
     const item = panel.getByRole("textbox", { name: "New checklist item" });
     await item.scrollIntoViewIfNeeded();
@@ -72,8 +81,22 @@ test.describe("goal workspace", () => {
     await item.fill("Ask the physio for a recommendation");
     await item.press("Enter");
     await expect(panel.getByRole("button", { name: "Ask the physio for a recommendation", exact: true })).toBeVisible();
+    // An item typed but not entered is kept when moving on.
+    await item.fill("Compare prices");
+    await expectResponsive(page, "checklist step");
+    await press(page, next, touch);
+    await expect(panel.getByRole("button", { name: "Checklist: 0/2" })).toBeVisible();
 
-    await press(page, panel.getByRole("button", { name: "Add a deadline" }), touch);
+    await expect(skip).toBeVisible();
+    await press(page, panel.getByRole("group", { name: "Times a week" }).getByRole("button", { name: "3" }), touch);
+    await expect(panel.getByRole("button", { name: "Habit: 3x a week" })).toBeVisible();
+    const days = panel.getByRole("group", { name: "Habit days" });
+    await expect(days.getByRole("button", { pressed: true })).toHaveText(["Mon", "Wed", "Fri"]);
+    await expectResponsive(page, "habit step");
+    await press(page, next, touch);
+
+    await expectResponsive(page, "deadline step");
+    await press(page, panel.getByRole("button", { name: "In a week" }), touch);
     await expect(panel.getByRole("button", { name: "Deadline date" })).toBeVisible();
     await press(page, panel.getByRole("button", { name: "Deadline date" }), touch);
     await expect(page.getByRole("grid")).toBeVisible();
@@ -86,20 +109,31 @@ test.describe("goal workspace", () => {
     await expectResponsive(page, "task menu");
     await page.keyboard.press("Escape");
 
-    await press(page, panel.getByRole("button", { name: "Close" }), touch);
+    // The timeline goes back to any step, and the notes were saved on the way.
+    await press(page, panel.getByRole("button", { name: "Priority: High" }), touch);
+    await expect(panel.getByRole("textbox", { name: "Task notes" })).toHaveValue("Ask for a deep tissue massage");
+
+    await press(page, panel.getByRole("button", { name: /^Focus:/ }), touch);
+    await press(page, panel.getByRole("button", { name: "Finish" }), touch);
     await expect(panel).toBeHidden();
+
+    // A planned task opens at its checklist.
+    await press(page, row, touch);
+    await expect(panel.getByRole("heading", { name: "What are the steps to finish it?" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Compare prices", exact: true })).toBeVisible();
   });
 
-  test("the long task panel scrolls to its last section", async ({ page, fresh, signIn, touch }) => {
+  test("the focus step of a planned task", async ({ page, fresh, signIn, touch }) => {
     const { goal, tasks } = await seedStressGoal(fresh);
     await signIn(fresh);
     await page.goto(`/goals/${goal.id}?tab=tasks&task=${tasks[0].id}`);
     const panel = page.getByRole("dialog");
+    await press(page, panel.getByRole("button", { name: /^Focus:/ }), touch);
     const more = panel.getByRole("button", { name: "One Pomodoro more" });
     await more.scrollIntoViewIfNeeded();
     await expect(more).toBeInViewport();
     await press(page, more, touch);
-    await expectResponsive(page, "task panel scrolled to focus");
+    await expectResponsive(page, "focus step");
   });
 
   test("task and goal menus and dialogs", async ({ page, fresh, signIn, touch }) => {
